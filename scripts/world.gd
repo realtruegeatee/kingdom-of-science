@@ -549,19 +549,44 @@ func _draw_farm(p: Vector2) -> void:
 	layer.draw_rect(Rect2(o + Vector2(0, 30), Vector2(96, 3)), OUTLINE)
 
 
+func _walker(tex: Texture2D, col: int, row: int, p: Vector2, dir: float, phase: float, walking: bool) -> void:
+	var fx := -1.0 if dir < 0.0 else 1.0
+	var org := Vector2(roundf(p.x), roundf(p.y + 12.0))
+	var bob := 0.0
+	var lean := 0.0
+	var squash := 1.0
+	var lift := [0.0, 0.0]
+	var shift := [0.0, 0.0]
+	if walking:
+		bob = roundf(absf(sin(phase)) * 3.0)
+		lean = sin(phase) * 0.05 * fx
+		squash = 1.0 - (1.0 - absf(cos(phase))) * 0.04
+		lift = [maxf(0.0, sin(phase)) * 4.0, maxf(0.0, -sin(phase)) * 4.0]
+		shift = [cos(phase) * 2.0, -cos(phase) * 2.0]
+	else:
+		bob = 1.0 if sin(time * 2.4) > 0.55 else 0.0
+	var base := Vector2(col * 16, row * 16)
+	for h in 2:
+		var src := Rect2(base + Vector2(h * 8, 10), Vector2(8, 6))
+		var dst := Rect2(Vector2(-16 + h * 16 + roundf(shift[h]), -12 - roundf(lift[h])), Vector2(16, 12))
+		layer.draw_set_transform_matrix(Transform2D(Vector2(fx, 0), Vector2(0, 1), org))
+		layer.draw_texture_rect_region(tex, dst, src, Color.WHITE)
+	var t := Transform2D(Vector2(fx, 0), Vector2(lean * fx, squash), org + Vector2(0, -bob))
+	layer.draw_set_transform_matrix(t)
+	layer.draw_texture_rect_region(tex, Rect2(-16, -32, 32, 26), Rect2(base, Vector2(16, 13)), Color.WHITE)
+	layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+
+
 func _draw_player() -> void:
-	var bob := absf(sin(walk_t)) * 3.0 if moving else 0.0
 	var p := player_pos
-	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
-	var tilt := sin(walk_t) * 0.12 if moving else sin(time * 2.0) * 0.015
+	_shadow(p + Vector2(0, 14), 10.0 - (absf(sin(walk_t)) * 1.5 if moving else 0.0), 3.5, 0.3)
 	if moving and absf(sin(walk_t)) < 0.08 and randf() < 0.5:
 		particles.append({"pos": p + Vector2(randf_range(-5, 5), 14), "vel": Vector2(randf_range(-20, 20), randf_range(-30, -10)), "t": 0.0, "color": Color(0.8, 0.72, 0.55, 0.7)})
-	_spr(layer, dungeon, 1, 7, Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, false, tilt) if player_dir >= 0.0 else _spr(layer, dungeon, 1, 7, Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, true)
+	_walker(dungeon, 1, 7, p, player_dir, walk_t, moving)
 
 
 func _draw_villager(v: Dictionary) -> void:
 	var p: Vector2 = v["pos"]
-	var bob := absf(sin(float(v["t"]))) * 2.0 if v["wait"] <= 0.0 else 0.0
 	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
 	var sk: Array = v["skin"]
-	_spr(layer, dungeon, sk[0], sk[1], Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, v["dir"] < 0.0)
+	_walker(dungeon, sk[0], sk[1], p, v["dir"], float(v["t"]), v["wait"] <= 0.0)
