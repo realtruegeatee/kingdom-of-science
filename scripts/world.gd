@@ -34,6 +34,8 @@ var occupied := {}
 var player_pos := Vector2.ZERO
 var player_dir := 1.0
 var walk_t := 0.0
+var player_face := Vector2(0, 1)
+const PlayerSprite := preload("res://scripts/player_sprite.gd")
 var moving := false
 var gather_cd := 0.0
 var placing := ""
@@ -158,6 +160,7 @@ func update(delta: float, dir: Vector2, sprint: bool) -> void:
 	moving = dir != Vector2.ZERO
 	if moving:
 		walk_t += delta * (14.0 if sprint else 9.0)
+		player_face = dir.normalized()
 		if absf(dir.x) > 0.1:
 			player_dir = signf(dir.x)
 		var step := dir.normalized() * (170.0 * (1.6 if sprint else 1.0)) * delta
@@ -194,7 +197,7 @@ func _update_villagers(delta: float) -> void:
 	while villagers.size() < want:
 		var home := _village_center()
 		villagers.append({"pos": home + Vector2(randf_range(-40, 40), randf_range(0, 40)), "target": home, "wait": randf() * 2.0,
-			"skin": [[2, 7], [3, 7], [4, 7], [4, 8], [3, 8], [1, 8]][villagers.size() % 6], "dir": 1.0, "t": randf() * 6.0})
+			"skin": [[2, 7], [3, 7], [4, 7], [4, 8], [3, 8], [1, 8]][villagers.size() % 6], "dir": 1.0, "fv": Vector2(0, 1), "t": randf() * 6.0})
 	while villagers.size() > want:
 		villagers.pop_back()
 	var home := _village_center()
@@ -210,6 +213,7 @@ func _update_villagers(delta: float) -> void:
 			if tile_at(world_to_tile(cand)) != WATER:
 				v["target"] = cand
 		else:
+			v["fv"] = to.normalized()
 			v["dir"] = signf(to.x) if absf(to.x) > 1.0 else v["dir"]
 			var nxt: Vector2 = v["pos"] + to.normalized() * 34.0 * delta
 			if tile_at(world_to_tile(nxt)) == WATER:
@@ -549,21 +553,25 @@ func _draw_farm(p: Vector2) -> void:
 	layer.draw_rect(Rect2(o + Vector2(0, 30), Vector2(96, 3)), OUTLINE)
 
 
-func _walker(tex: Texture2D, col: int, row: int, p: Vector2, dir: float, phase: float, walking: bool) -> void:
-	var fx := -1.0 if dir < 0.0 else 1.0
+func _walker(look: int, p: Vector2, fv: Vector2, phase: float, walking: bool) -> void:
+	var face := 0
+	var flip := false
+	if absf(fv.y) > absf(fv.x):
+		face = 0 if fv.y >= 0.0 else 1
+	else:
+		face = 2
+		flip = fv.x < 0.0
+	var frame := 0
 	var hop := 0.0
-	var rock := 0.0
-	var squash := 1.0
 	if walking:
-		hop = roundf(absf(sin(phase)) * 4.0)
-		rock = roundf(sin(phase) * 1.5)
-		squash = 1.0
+		frame = int(fposmod(phase, TAU) / (PI / 2.0)) % 4
+		hop = 2.0 if (frame == 0 or frame == 2) else 0.0
 	elif sin(time * 2.4) > 0.6:
 		hop = 1.0
-	var feet := Vector2(roundf(p.x), roundf(p.y) + 12.0)
-	var t := Transform2D(0.0, Vector2(fx, squash), 0.0, feet + Vector2(rock, -hop))
-	layer.draw_set_transform_matrix(t)
-	layer.draw_texture_rect_region(tex, Rect2(-16, -32, 32, 32), Rect2(col * 16, row * 16, 16, 16), Color.WHITE)
+	var tex: Texture2D = PlayerSprite.frames(look, face)[frame]
+	var feet := Vector2(roundf(p.x), roundf(p.y) + 12.0 - hop)
+	layer.draw_set_transform_matrix(Transform2D(0.0, Vector2(-1.0 if flip else 1.0, 1.0), 0.0, feet))
+	layer.draw_texture_rect(tex, Rect2(-16, -32, 32, 32), false)
 	layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
@@ -572,10 +580,10 @@ func _draw_player() -> void:
 	_shadow(p + Vector2(0, 14), 10.0 - (absf(sin(walk_t)) * 1.5 if moving else 0.0), 3.5, 0.3)
 	if moving and absf(sin(walk_t)) < 0.08 and randf() < 0.5:
 		particles.append({"pos": p + Vector2(randf_range(-5, 5), 14), "vel": Vector2(randf_range(-20, 20), randf_range(-30, -10)), "t": 0.0, "color": Color(0.8, 0.72, 0.55, 0.7)})
-	_walker(dungeon, 1, 7, p, player_dir, walk_t, moving)
+	_walker(0, p, player_face, walk_t, moving)
 
 
 func _draw_villager(v: Dictionary) -> void:
 	var p: Vector2 = v["pos"]
 	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
-	_walker(dungeon, v["skin"][0], v["skin"][1], p, v["dir"], float(v["t"]), v["wait"] <= 0.0)
+	_walker(1 + villagers.find(v) % 6, p, v["fv"], float(v["t"]), v["wait"] <= 0.0)
