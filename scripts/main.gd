@@ -1,0 +1,351 @@
+extends Node
+
+const PANEL_W := 350
+
+var gs: GameState
+var world: World
+var camera: Camera2D
+var night: CanvasModulate
+var ui: CanvasLayer
+var top_label: Label
+var log_label: Label
+var tabs: TabContainer
+var build_box: VBoxContainer
+var craft_box: VBoxContainer
+var research_box: VBoxContainer
+var gov_box: VBoxContainer
+var build_btns := {}
+var craft_btns := {}
+var tech_btns := {}
+var policy_checks := {}
+var faction_bars := {}
+var gov_info: Label
+var tax_label: Label
+var tax_slider: HSlider
+var dialog: PanelContainer
+var dialog_box: VBoxContainer
+var logs: Array = []
+var signature := ""
+var ui_t := 0.0
+var autosave_t := 0.0
+
+
+func _ready() -> void:
+	randomize()
+	gs = GameState.new()
+	world = World.new()
+	add_child(world)
+	world.setup(gs)
+	camera = Camera2D.new()
+	camera.zoom = Vector2(1.5, 1.5)
+	camera.limit_left = 0
+	camera.limit_top = 0
+	camera.limit_right = World.W * World.TS
+	camera.limit_bottom = World.H * World.TS
+	add_child(camera)
+	night = CanvasModulate.new()
+	add_child(night)
+	_build_ui()
+	gs.log_added.connect(_on_log)
+	gs.event_requested.connect(_show_event)
+	gs.victory.connect(_show_victory)
+	_on_log("You awaken in a world of stone. Rebuild civilization with science!")
+	_on_log("WASD move (Shift sprint) | E gather | R think | Esc cancel build")
+
+
+func _process(delta: float) -> void:
+	var dir := Vector2(
+		Input.get_axis("ui_left", "ui_right"),
+		Input.get_axis("ui_up", "ui_down"))
+	if Input.is_physical_key_pressed(KEY_A): dir.x -= 1
+	if Input.is_physical_key_pressed(KEY_D): dir.x += 1
+	if Input.is_physical_key_pressed(KEY_W): dir.y -= 1
+	if Input.is_physical_key_pressed(KEY_S): dir.y += 1
+	if not gs.paused:
+		world.update(delta, dir.limit_length(1.0), Input.is_key_pressed(KEY_SHIFT))
+		if Input.is_physical_key_pressed(KEY_E) or Input.is_key_pressed(KEY_SPACE):
+			world.try_gather()
+		if Input.is_physical_key_pressed(KEY_R):
+			gs.think()
+		gs.tick(delta)
+	camera.position = world.player_pos
+	var phase := gs.day_t / GameState.DAY_LEN
+	var b := lerpf(0.55, 1.0, clampf(sin(phase * PI) * 1.6, 0.0, 1.0))
+	night.color = Color(b * 0.92, b * 0.95, minf(1.0, b + 0.08))
+	ui_t -= delta
+	if ui_t <= 0.0:
+		ui_t = 0.2
+		_refresh_ui()
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if gs.paused:
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		_set_placing("")
+	if world.placing != "" and event is InputEventMouseButton and event.pressed:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			if world.place(world.placing, world.hover_tile):
+				signature = ""
+				if not event.shift_pressed:
+					_set_placing("")
+			else:
+				_on_log("Can't build there (or not enough resources).")
+		elif event.button_index == MOUSE_BUTTON_RIGHT:
+			_set_placing("")
+
+
+func _set_placing(id: String) -> void:
+	world.placing = id
+
+
+func _on_log(msg: String) -> void:
+	logs.append(msg)
+	while logs.size() > 6:
+		logs.pop_front()
+	if log_label:
+		log_label.text = "\n".join(logs)
+
+
+# ---------------- UI ----------------
+
+func _panel(parent: Node) -> PanelContainer:
+	var p := PanelContainer.new()
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = Color(0.08, 0.09, 0.12, 0.92)
+	sb.set_content_margin_all(8)
+	p.add_theme_stylebox_override("panel", sb)
+	parent.add_child(p)
+	return p
+
+
+func _build_ui() -> void:
+	ui = CanvasLayer.new()
+	add_child(ui)
+
+	var top := _panel(ui)
+	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top_label = Label.new()
+	top.add_child(top_label)
+
+	var logp := _panel(ui)
+	logp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	logp.offset_right = 640
+	logp.offset_top = -120
+	logp.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	log_label = Label.new()
+	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	log_label.custom_minimum_size = Vector2(620, 0)
+	logp.add_child(log_label)
+
+	var side := _panel(ui)
+	side.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
+	side.offset_left = -PANEL_W
+	side.offset_top = 64
+	tabs = TabContainer.new()
+	side.add_child(tabs)
+	build_box = _tab("Build")
+	craft_box = _tab("Craft")
+	research_box = _tab("Research")
+	gov_box = _tab("Govern")
+	_build_gov_tab()
+
+	dialog = _panel(ui)
+	dialog.visible = false
+	dialog_box = VBoxContainer.new()
+	dialog_box.custom_minimum_size = Vector2(460, 0)
+	dialog.add_child(dialog_box)
+
+
+func _tab(title: String) -> VBoxContainer:
+	var sc := ScrollContainer.new()
+	sc.name = title
+	sc.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	tabs.add_child(sc)
+	var box := VBoxContainer.new()
+	box.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	sc.add_child(box)
+	return box
+
+
+func _btn(parent: Node, cb: Callable) -> Button:
+	var b := Button.new()
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT
+	b.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	b.custom_minimum_size = Vector2(PANEL_W - 40, 0)
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+func _clear(box: Node) -> void:
+	for c in box.get_children():
+		c.queue_free()
+
+
+func _cost_text(cost: Dictionary) -> String:
+	var parts := []
+	for k in cost:
+		parts.append("%s %d" % [Data.ITEMS[k], int(cost[k])])
+	return ", ".join(parts)
+
+
+func _rebuild_lists() -> void:
+	_clear(build_box)
+	_clear(craft_box)
+	_clear(research_box)
+	build_btns.clear()
+	craft_btns.clear()
+	tech_btns.clear()
+	for id in Data.BUILDINGS:
+		if gs.has_tech(Data.BUILDINGS[id]["tech"]):
+			build_btns[id] = _btn(build_box, _on_build.bind(id))
+			build_btns[id].tooltip_text = Data.BUILDINGS[id]["desc"]
+	for id in Data.RECIPES:
+		if gs.has_tech(Data.RECIPES[id]["tech"]) and not gs.recipe_done(id):
+			craft_btns[id] = _btn(craft_box, _on_craft.bind(id))
+	for id in Data.TECHS:
+		if gs.tech_available(id):
+			tech_btns[id] = _btn(research_box, _on_research.bind(id))
+			tech_btns[id].tooltip_text = Data.TECHS[id]["desc"]
+	var done := Label.new()
+	done.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	done.custom_minimum_size = Vector2(PANEL_W - 40, 0)
+	var names := []
+	for t in gs.techs:
+		names.append(Data.TECHS[t]["name"])
+	done.text = "Known: " + (", ".join(names) if names.size() > 0 else "nothing yet")
+	research_box.add_child(done)
+	if tech_btns.is_empty():
+		var l := Label.new()
+		l.text = "No further research available." if gs.techs.size() > 0 else ""
+		research_box.add_child(l)
+
+
+func _on_build(id: String) -> void:
+	world.placing = id
+	_on_log("Placing %s: left-click a tile (Shift = keep placing, right-click/Esc = cancel)." % Data.BUILDINGS[id]["name"])
+
+
+func _on_craft(id: String) -> void:
+	if gs.craft(id):
+		signature = ""
+
+
+func _on_research(id: String) -> void:
+	if gs.research(id):
+		signature = ""
+
+
+func _build_gov_tab() -> void:
+	gov_info = Label.new()
+	gov_info.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	gov_info.custom_minimum_size = Vector2(PANEL_W - 40, 0)
+	gov_box.add_child(gov_info)
+	for f in Data.FACTIONS:
+		var l := Label.new()
+		l.text = Data.FACTIONS[f] + " approval"
+		gov_box.add_child(l)
+		var bar := ProgressBar.new()
+		bar.max_value = 100
+		bar.custom_minimum_size = Vector2(PANEL_W - 40, 18)
+		gov_box.add_child(bar)
+		faction_bars[f] = bar
+	tax_label = Label.new()
+	gov_box.add_child(tax_label)
+	tax_slider = HSlider.new()
+	tax_slider.min_value = 0
+	tax_slider.max_value = 40
+	tax_slider.step = 1
+	tax_slider.value = gs.tax * 100.0
+	tax_slider.value_changed.connect(func(v: float) -> void: gs.tax = v / 100.0)
+	gov_box.add_child(tax_slider)
+	for id in Data.POLICIES:
+		var c := CheckButton.new()
+		c.text = "%s: %s" % [Data.POLICIES[id]["name"], Data.POLICIES[id]["desc"]]
+		c.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		c.custom_minimum_size = Vector2(PANEL_W - 40, 0)
+		c.toggled.connect(func(on: bool) -> void: gs.set_policy(id, on))
+		gov_box.add_child(c)
+		policy_checks[id] = c
+
+
+func _refresh_ui() -> void:
+	var sig := str(gs.techs.keys()) + str(gs.crafted.keys())
+	if sig != signature:
+		signature = sig
+		_rebuild_lists()
+		tabs.set_tab_disabled(3, not gs.civics())
+	var items := []
+	for k in Data.ITEMS:
+		if float(gs.inv[k]) >= 0.5 or k == "food":
+			items.append("%s %d" % [Data.ITEMS[k], int(gs.inv[k])])
+	top_label.text = "%s  |  Day %d  |  Pop %d/%d  Jobs %d/%d  |  HP %d  Hunger %d  |  Tools: %s\n%s" % [
+		Data.ERAS[gs.era()], gs.day, int(gs.pop), gs.capacity(), gs.jobs_filled, gs.jobs_total,
+		int(gs.health), int(gs.hunger), Data.TOOL_NAMES[gs.tool_tier], "   ".join(items)]
+	for id in build_btns:
+		var cost := gs.building_cost(id)
+		var d: Dictionary = Data.BUILDINGS[id]
+		var extra := ""
+		if int(d["jobs"]) > 0:
+			extra = "  [jobs %d]" % d["jobs"]
+		build_btns[id].text = "%s (x%d)%s\n%s" % [d["name"], gs.count_of(id), extra, _cost_text(cost)]
+		build_btns[id].disabled = not gs.can_afford(cost)
+	for id in craft_btns:
+		var r: Dictionary = Data.RECIPES[id]
+		craft_btns[id].text = "%s\n%s\n%s" % [r["name"], r["desc"], _cost_text(r["cost"])]
+		craft_btns[id].disabled = not gs.can_afford(r["cost"])
+	for id in tech_btns:
+		var t: Dictionary = Data.TECHS[id]
+		tech_btns[id].text = "%s (%s)\n%s\n%s" % [t["name"], Data.ERAS[t["era"]], t["desc"], _cost_text(gs.tech_cost(id))]
+		tech_btns[id].disabled = not gs.can_afford(gs.tech_cost(id))
+	if gs.civics():
+		for f in faction_bars:
+			faction_bars[f].value = gs.approval[f]
+		gov_info.text = "Stability %d%%  |  Tax income %.0f/day  |  Upkeep %.1f/day  |  Next election: day %d%s" % [
+			int(gs.stability()), gs.tax_income_per_day(), gs.upkeep_per_day(), (gs.day / 20 + 1) * 20,
+			"  |  UNREST" if gs.unrest_days > 0 else ""]
+		tax_label.text = "Tax rate: %d%% (higher tax = more coin, less approval)" % int(gs.tax * 100.0)
+		for id in policy_checks:
+			var c: CheckButton = policy_checks[id]
+			c.visible = gs.has_tech(Data.POLICIES[id]["tech"])
+			c.set_pressed_no_signal(gs.policies.get(id, false))
+
+
+# ---------------- dialogs ----------------
+
+func _open_dialog(title: String, text: String, choices: Array) -> void:
+	gs.paused = true
+	_clear(dialog_box)
+	var t := Label.new()
+	t.text = title
+	t.add_theme_font_size_override("font_size", 22)
+	dialog_box.add_child(t)
+	var body := Label.new()
+	body.text = text
+	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	body.custom_minimum_size = Vector2(440, 0)
+	dialog_box.add_child(body)
+	for c in choices:
+		var b := Button.new()
+		b.text = c["label"]
+		b.pressed.connect(_close_dialog.bind(c["eff"]))
+		dialog_box.add_child(b)
+	dialog.visible = true
+	dialog.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+
+
+func _close_dialog(eff: Dictionary) -> void:
+	gs.apply_effects(eff)
+	dialog.visible = false
+	gs.paused = false
+
+
+func _show_event(ev: Dictionary) -> void:
+	_open_dialog(ev["title"], ev["text"], ev["choices"])
+
+
+func _show_victory() -> void:
+	_open_dialog("Get excited! The Moon awaits.",
+		"Your rocket lifts off. From a single awakening in a world of stone, you rebuilt civilization all the way to the stars. Science wins.\n\nSurvived %d days." % gs.day,
+		[{"label": "Keep playing", "eff": {}}])
