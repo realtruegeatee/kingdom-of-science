@@ -39,5 +39,20 @@ func _init() -> void:
 		ok = false
 	if not gs.craft("moon_rocket") and gs.can_afford(Data.RECIPES["moon_rocket"]["cost"]):
 		ok = false
+	var json := JSON.stringify(gs.to_dict())
+	var gs2 := GameState.new()
+	gs2.from_dict(JSON.parse_string(json))
+	if JSON.stringify(gs2.to_dict()) != json:
+		print("FAIL: save round-trip differs")
+		ok = false
+	if gs2.buildings.size() != gs.buildings.size() or gs2.techs.size() != gs.techs.size():
+		print("FAIL: save lost data")
+		ok = false
+	for k in Data.ITEMS:
+		gs.inv[k] = 5000.0
+	gs.craft("star_ark")
+	if not gs.won:
+		print("FAIL: star_ark did not win")
+		ok = false
 	print("RESULT: ", "OK" if ok else "FAILED")
 	quit(0 if ok else 1)

@@ -545,7 +545,7 @@ func _draw_building(b: Dictionary) -> void:
 		var staffed := float(b["workers"]) > 0.0
 		var dot := bottom + Vector2(40, -88)
 		layer.draw_circle(dot, 6, OUTLINE)
-		layer.draw_circle(dot, 4, Color("6fd46f") if staffed else Color("e8564f"))
+		layer.draw_circle(dot, 4, Color("8a8a8a") if b.get("off", false) else (Color("6fd46f") if staffed else Color("e8564f")))
 		if staffed and id in ["kiln", "smelter", "forge", "power_plant", "factory"]:
 			for i in 3:
 				var k := fmod(time * 0.8 + i * 0.33, 1.0)

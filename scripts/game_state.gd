@@ -44,7 +44,7 @@ func say(msg: String) -> void:
 func to_dict() -> Dictionary:
 	var bl := []
 	for b in buildings:
-		bl.append({"id": b["id"], "x": b["tile"].x, "y": b["tile"].y})
+		bl.append({"id": b["id"], "x": b["tile"].x, "y": b["tile"].y, "off": b.get("off", false)})
 	return {"inv": inv, "techs": techs.keys(), "crafted": crafted.keys(), "buildings": bl, "pop": pop,
 		"tool_tier": tool_tier, "day": day, "day_t": day_t, "hunger": hunger, "health": health,
 		"unrest_days": unrest_days, "tax": tax, "policies": policies, "approval": approval,
@@ -65,7 +65,7 @@ func from_dict(d: Dictionary) -> void:
 	buildings.clear()
 	for b in d.get("buildings", []):
 		if Data.BUILDINGS.has(b["id"]):
-			buildings.append({"id": b["id"], "tile": Vector2i(int(b["x"]), int(b["y"])), "workers": 0.0})
+			buildings.append({"id": b["id"], "tile": Vector2i(int(b["x"]), int(b["y"])), "workers": 0.0, "off": bool(b.get("off", false))})
 	pop = float(d.get("pop", 0.0))
 	tool_tier = int(d.get("tool_tier", 0))
 	day = int(d.get("day", 1))
@@ -193,8 +193,40 @@ func build(id: String, tile: Vector2i) -> bool:
 	if not can_afford(cost):
 		return false
 	pay(cost)
-	buildings.append({"id": id, "tile": tile, "workers": 0.0})
+	buildings.append({"id": id, "tile": tile, "workers": 0.0, "off": false})
 	return true
+
+
+func building_at(tile: Vector2i) -> int:
+	for i in buildings.size():
+		if absi(buildings[i]["tile"].x - tile.x) <= 1 and buildings[i]["tile"].y == tile.y:
+			return i
+	return -1
+
+
+func demolish(i: int) -> void:
+	var b: Dictionary = buildings[i]
+	var cost: Dictionary = Data.BUILDINGS[b["id"]]["cost"]
+	for k in cost:
+		add(k, floorf(float(cost[k]) * 0.5))
+	say("Demolished %s (50%% of the materials recovered)." % Data.BUILDINGS[b["id"]]["name"])
+	buildings.remove_at(i)
+	pop = minf(pop, float(capacity()))
+
+
+func status_of(b: Dictionary) -> String:
+	var d: Dictionary = Data.BUILDINGS[b["id"]]
+	if b.get("off", false):
+		return "Switched off"
+	if int(d["jobs"]) == 0:
+		return "Housing" if int(d["cap"]) > 0 else "Idle"
+	if float(b["workers"]) <= 0.0:
+		return "No workers"
+	var eff := float(b["workers"]) / float(d["jobs"])
+	for k in d["ins"]:
+		if float(inv[k]) < float(d["ins"][k]) * eff - 0.001:
+			return "Missing " + str(Data.ITEMS[k])
+	return "Working %d/%d" % [int(b["workers"]), int(d["jobs"])]
 
 
 func stability() -> float:
@@ -292,13 +324,18 @@ func _assign_jobs() -> void:
 	var avail := floorf(pop)
 	jobs_total = 0
 	jobs_filled = 0
-	for b in buildings:
-		var jobs := int(Data.BUILDINGS[b["id"]]["jobs"])
-		jobs_total += jobs
-		var w := minf(float(jobs), avail)
-		b["workers"] = w
-		avail -= w
-		jobs_filled += int(w)
+	# food producers are staffed first so a starving town can always recover
+	for pass_food in [true, false]:
+		for b in buildings:
+			var is_food := float(Data.BUILDINGS[b["id"]]["outs"].get("food", 0.0)) > 0.0
+			if is_food != pass_food:
+				continue
+			var jobs := 0 if b.get("off", false) else int(Data.BUILDINGS[b["id"]]["jobs"])
+			jobs_total += jobs
+			var w := minf(float(jobs), avail)
+			b["workers"] = w
+			avail -= w
+			jobs_filled += int(w)
 
 
 func _cycle() -> void:
@@ -306,7 +343,7 @@ func _cycle() -> void:
 	var mod := prod_mod()
 	for b in buildings:
 		var d: Dictionary = Data.BUILDINGS[b["id"]]
-		if int(d["jobs"]) == 0 or float(b["workers"]) <= 0.0:
+		if int(d["jobs"]) == 0 or float(b["workers"]) <= 0.0 or b.get("off", false):
 			continue
 		var eff := float(b["workers"]) / float(d["jobs"])
 		var ok := true

@@ -38,6 +38,7 @@ var weather: Control
 var title_layer: Control
 var pause_panel: PanelContainer
 var objective_label: Label
+var tip_label: Label
 
 
 func _ready() -> void:
@@ -73,10 +74,45 @@ func _ready() -> void:
 		_on_log("WASD move (Shift sprint) | E gather | R think | Esc menu")
 	else:
 		_on_log("Game loaded. Welcome back.")
-	if not skip_title and not ("--demo" in OS.get_cmdline_user_args()):
+	if not skip_title and not ("--demo" in OS.get_cmdline_user_args() or "--selftest" in OS.get_cmdline_user_args()):
 		_show_title()
+	if "--selftest" in OS.get_cmdline_user_args():
+		_selftest()
 	if "--demo" in OS.get_cmdline_user_args():
 		_demo()
+	if "--rain" in OS.get_cmdline_user_args():
+		weather.raining = true
+		weather.wetness = 1.0
+		weather.timer = 9999.0
+	if "--pause" in OS.get_cmdline_user_args():
+		_toggle_pause(true)
+
+
+func _selftest() -> void:
+	skip_title = true
+	_demo()
+	world.nodes[0]["hits"] = 2
+	_save_game()
+	var d := _read_save()
+	var w2 := World.new()
+	add_child(w2)
+	var g2 := GameState.new()
+	g2.from_dict(d["gs"])
+	w2.setup(g2, int(d["world"]["seed"]))
+	w2.from_dict(d["world"])
+	var ok: bool = w2.nodes.size() == world.nodes.size() and int(w2.nodes[0]["hits"]) == 2 \
+		and w2.occupied.size() == world.occupied.size() and w2.player_pos.distance_to(world.player_pos) < 0.01 \
+		and w2.world_seed == world.world_seed
+	for i in world.nodes.size():
+		if world.nodes[i]["type"] != w2.nodes[i]["type"] or world.nodes[i]["tile"] != w2.nodes[i]["tile"]:
+			ok = false
+	_toggle_pause(true)
+	ok = ok and gs.paused and pause_panel.visible
+	_toggle_pause(false)
+	ok = ok and not gs.paused
+	DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+	print("SELFTEST: ", "OK" if ok else "FAILED nodes=%d/%d occ=%d/%d" % [w2.nodes.size(), world.nodes.size(), w2.occupied.size(), world.occupied.size()])
+	get_tree().quit()
 
 
 func _demo() -> void:
@@ -120,9 +156,16 @@ func _process(delta: float) -> void:
 		if title_layer == null:
 			_save_game()
 	ui_t -= delta
+	tip_label.position = get_viewport().get_mouse_position() + Vector2(18, 18)
 	if ui_t <= 0.0:
 		ui_t = 0.2
 		_update_objective()
+		var hbi := gs.building_at(world.hover_tile) if world.placing == "" and not gs.paused else -1
+		if hbi >= 0:
+			var hb: Dictionary = gs.buildings[hbi]
+			tip_label.text = "%s - %s\n[T] %s   [X] Demolish" % [Data.BUILDINGS[hb["id"]]["name"], gs.status_of(hb), "Switch on" if hb.get("off", false) else "Switch off"]
+		else:
+			tip_label.text = ""
 		_refresh_ui()
 
 
@@ -141,6 +184,19 @@ func _unhandled_input(event: InputEvent) -> void:
 				_toggle_pause(true)
 		return
 	if gs.paused:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and world.placing == "" \
+			and (event.keycode == KEY_T or event.keycode == KEY_X):
+		var bi := gs.building_at(world.hover_tile)
+		if bi >= 0:
+			if event.keycode == KEY_T:
+				gs.buildings[bi]["off"] = not gs.buildings[bi].get("off", false)
+				_on_log("%s switched %s." % [Data.BUILDINGS[gs.buildings[bi]["id"]]["name"], "off" if gs.buildings[bi]["off"] else "on"])
+			else:
+				for t in world.footprint(gs.buildings[bi]["tile"]):
+					world.occupied.erase(t)
+				gs.demolish(bi)
+			signature = ""
 		return
 	if world.placing != "" and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
@@ -317,6 +373,12 @@ func _build_ui() -> void:
 	objective_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
 	objective_label.add_theme_constant_override("outline_size", 6)
 	ui.add_child(objective_label)
+	tip_label = Label.new()
+	tip_label.add_theme_font_size_override("font_size", 15)
+	tip_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.95))
+	tip_label.add_theme_constant_override("outline_size", 6)
+	tip_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.add_child(tip_label)
 
 	pause_panel = _panel(ui)
 	pause_panel.visible = false
