@@ -105,7 +105,7 @@ const EVENTS := [
 	{"title": "Factory Strike", "text": "Workers down tools over conditions.", "choices": [
 		{"label": "Negotiate (-25 coin, workers +10)", "eff": {"coin": -25, "workers": 10}},
 		{"label": "Crack down (workers -18, merchants +4)", "eff": {"workers": -18, "merchants": 4}}]},
-	{"title": "Harvest Festival", "text": "The people want to celebrate. Science! ...and snacks.", "choices": [
+	{"title": "Harvest Festival", "text": "The people want to celebrate. Music, food, and a day off.", "choices": [
 		{"label": "Hold it (-10 food, everyone +5)", "eff": {"food": -10, "all": 5}},
 		{"label": "Skip it", "eff": {}}]},
 	{"title": "Foreign Delegation", "text": "A neighbouring settlement offers a trade pact.", "choices": [

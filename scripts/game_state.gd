@@ -240,7 +240,7 @@ func _petrify() -> void:
 	for k in inv:
 		if k != "science":
 			inv[k] = float(inv[k]) * 0.75
-	say("You turned to stone from hunger... revived with a nitric-acid cocktail! Lost 25% of your stock.")
+	say("You collapsed from hunger and were nursed back by your people. Lost 25% of your stock.")
 
 
 func _assign_jobs() -> void:

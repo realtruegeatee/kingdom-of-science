@@ -424,13 +424,13 @@ func _draw_player() -> void:
 	layer.draw_line(p + Vector2(-3, 6), p + Vector2(-3 + leg, 12), Color("37474f"), 3.0)
 	layer.draw_line(p + Vector2(3, 6), p + Vector2(3 - leg, 12), Color("37474f"), 3.0)
 	var q := p + Vector2(0, -bob)
-	layer.draw_rect(Rect2(q.x - 6, q.y - 5, 12, 12), Color("e8e8e8"))
+	layer.draw_rect(Rect2(q.x - 6, q.y - 5, 12, 12), Color("6f8f5a"))
 	layer.draw_rect(Rect2(q.x - 6, q.y + 3, 12, 4), Color("8d6e63"))
 	layer.draw_circle(q + Vector2(0, -10), 7, Color("f6cfa0"))
-	var hair := Color("b6e08a")
+	var hair := Color("4a3426")
 	layer.draw_colored_polygon(PackedVector2Array([
-		q + Vector2(-8, -9), q + Vector2(-9, -19), q + Vector2(-4, -15), q + Vector2(-2, -23),
-		q + Vector2(2, -16), q + Vector2(6, -22), q + Vector2(8, -13), q + Vector2(8, -9),
+		q + Vector2(-8, -9), q + Vector2(-8, -16), q + Vector2(-3, -18), q + Vector2(0, -17),
+		q + Vector2(4, -18), q + Vector2(8, -15), q + Vector2(8, -13), q + Vector2(8, -9),
 		q + Vector2(0, -12)]), hair)
 	layer.draw_circle(q + Vector2(2.5 * player_dir, -9), 1.2, Color("222222"))
 	layer.draw_circle(q + Vector2(-1.5 * player_dir, -9), 1.2, Color("222222"))

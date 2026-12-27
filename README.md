@@ -1,6 +1,6 @@
 # Kingdom of Science
 
-A Dr. Stone-inspired game made in Godot 4: wake up in a world of stone and rebuild civilization.
+A Godot 4 game about rebuilding civilization from nothing: survive, build a village, research your way to the stars.
 
 **Phases**
 1. **Stone Age (survival):** gather berries, wood, stone and fiber by hand, craft stone tools, avoid starving.

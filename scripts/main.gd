@@ -52,7 +52,7 @@ func _ready() -> void:
 	gs.log_added.connect(_on_log)
 	gs.event_requested.connect(_show_event)
 	gs.victory.connect(_show_victory)
-	_on_log("You awaken in a world of stone. Rebuild civilization with science!")
+	_on_log("You wake with nothing. Gather, craft, and build a civilization from the ground up.")
 	_on_log("WASD move (Shift sprint) | E gather | R think | Esc cancel build")
 	if "--demo" in OS.get_cmdline_user_args():
 		_demo()
@@ -455,5 +455,5 @@ func _show_event(ev: Dictionary) -> void:
 
 func _show_victory() -> void:
 	_open_dialog("Get excited! The Moon awaits.",
-		"Your rocket lifts off. From a single awakening in a world of stone, you rebuilt civilization all the way to the stars. Science wins.\n\nSurvived %d days." % gs.day,
+		"Your rocket lifts off. From bare hands to the stars, you rebuilt civilization. Well done.\n\nSurvived %d days." % gs.day,
 		[{"label": "Keep playing", "eff": {}}])
