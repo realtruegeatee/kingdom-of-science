@@ -41,6 +41,46 @@ func say(msg: String) -> void:
 	log_added.emit(msg)
 
 
+func to_dict() -> Dictionary:
+	var bl := []
+	for b in buildings:
+		bl.append({"id": b["id"], "x": b["tile"].x, "y": b["tile"].y})
+	return {"inv": inv, "techs": techs.keys(), "crafted": crafted.keys(), "buildings": bl, "pop": pop,
+		"tool_tier": tool_tier, "day": day, "day_t": day_t, "hunger": hunger, "health": health,
+		"unrest_days": unrest_days, "tax": tax, "policies": policies, "approval": approval,
+		"event_cd": event_cd, "won": won}
+
+
+func from_dict(d: Dictionary) -> void:
+	for k in d.get("inv", {}):
+		if inv.has(k):
+			inv[k] = float(d["inv"][k])
+	techs.clear()
+	for t in d.get("techs", []):
+		if Data.TECHS.has(t):
+			techs[t] = true
+	crafted.clear()
+	for c in d.get("crafted", []):
+		crafted[c] = true
+	buildings.clear()
+	for b in d.get("buildings", []):
+		if Data.BUILDINGS.has(b["id"]):
+			buildings.append({"id": b["id"], "tile": Vector2i(int(b["x"]), int(b["y"])), "workers": 0.0})
+	pop = float(d.get("pop", 0.0))
+	tool_tier = int(d.get("tool_tier", 0))
+	day = int(d.get("day", 1))
+	day_t = float(d.get("day_t", 8.0))
+	hunger = float(d.get("hunger", 100.0))
+	health = float(d.get("health", 100.0))
+	unrest_days = int(d.get("unrest_days", 0))
+	tax = float(d.get("tax", 0.1))
+	policies = d.get("policies", {}).duplicate()
+	for f in approval:
+		approval[f] = float(d.get("approval", {}).get(f, 60.0))
+	event_cd = int(d.get("event_cd", 6))
+	won = bool(d.get("won", false))
+
+
 func has_tech(id: String) -> bool:
 	return id == "" or techs.has(id)
 
@@ -142,6 +182,9 @@ func craft(id: String) -> bool:
 	else:
 		tool_tier = maxi(tool_tier, int(r["tier"]))
 		say("Crafted %s." % r["name"])
+		if id == "moon_rocket":
+			add("science", 100.0)
+			say("The lander touches down on the Moon. Humanity looks further.")
 	return true
 
 

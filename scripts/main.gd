@@ -1,6 +1,10 @@
 extends Node
 
 const PANEL_W := 350
+const SAVE_PATH := "user://save.json"
+
+static var skip_title := false
+static var load_save := false
 
 var gs: GameState
 var world: World
@@ -29,7 +33,11 @@ var dialog_box: VBoxContainer
 var logs: Array = []
 var signature := ""
 var ui_t := 0.0
-var autosave_t := 0.0
+var autosave_t := 60.0
+var weather: Control
+var title_layer: Control
+var pause_panel: PanelContainer
+var objective_label: Label
 
 
 func _ready() -> void:
@@ -37,7 +45,14 @@ func _ready() -> void:
 	gs = GameState.new()
 	world = World.new()
 	add_child(world)
-	world.setup(gs)
+	var save := _read_save() if load_save else {}
+	load_save = false
+	if save.is_empty():
+		world.setup(gs)
+	else:
+		gs.from_dict(save["gs"])
+		world.setup(gs, int(save["world"]["seed"]))
+		world.from_dict(save["world"])
 	camera = Camera2D.new()
 	camera.zoom = Vector2(1.5, 1.5)
 	camera.offset = Vector2(PANEL_W / 2.0 / 1.5, 0)
@@ -53,8 +68,13 @@ func _ready() -> void:
 	gs.event_requested.connect(_show_event)
 	gs.victory.connect(_show_victory)
 	gs.tech_done.connect(func(): Audio.sfx("research"))
-	_on_log("You wake with nothing. Gather, craft, and build a civilization from the ground up.")
-	_on_log("WASD move (Shift sprint) | E gather | R think | Esc cancel build")
+	if save.is_empty():
+		_on_log("You wake with nothing. Gather, craft, and build a civilization from the ground up.")
+		_on_log("WASD move (Shift sprint) | E gather | R think | Esc menu")
+	else:
+		_on_log("Game loaded. Welcome back.")
+	if not skip_title and not ("--demo" in OS.get_cmdline_user_args()):
+		_show_title()
 	if "--demo" in OS.get_cmdline_user_args():
 		_demo()
 
@@ -89,21 +109,39 @@ func _process(delta: float) -> void:
 		gs.tick(delta)
 	camera.position = world.player_pos.round()
 	var phase := gs.day_t / GameState.DAY_LEN
-	var b := lerpf(0.55, 1.0, clampf(sin(phase * PI) * 1.6, 0.0, 1.0))
-	night.color = Color(b * 0.92, b * 0.95, minf(1.0, b + 0.08))
+	var lit := clampf(sin(phase * PI) * 1.6, 0.0, 1.0)
+	var b := lerpf(0.55, 1.0, lit)
+	var wet: float = 1.0 - 0.22 * weather.wetness
+	night.color = Color(b * 0.92 * wet, b * 0.95 * wet, minf(1.0, b + 0.08) * (1.0 - 0.1 * weather.wetness))
+	world.night = 1.0 - lit
+	autosave_t -= delta
+	if autosave_t <= 0.0:
+		autosave_t = 60.0
+		if title_layer == null:
+			_save_game()
 	ui_t -= delta
 	if ui_t <= 0.0:
 		ui_t = 0.2
+		_update_objective()
 		_refresh_ui()
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
 		_on_log("Sound off." if Audio.toggle_mute() else "Sound on.")
+	if title_layer != null:
+		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if pause_panel.visible:
+			_toggle_pause(false)
+		elif not dialog.visible:
+			if world.placing != "":
+				_set_placing("")
+			else:
+				_toggle_pause(true)
+		return
 	if gs.paused:
 		return
-	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
-		_set_placing("")
 	if world.placing != "" and event is InputEventMouseButton and event.pressed:
 		if event.button_index == MOUSE_BUTTON_LEFT:
 			if world.place(world.placing, world.hover_tile):
@@ -269,6 +307,163 @@ func _build_ui() -> void:
 	dialog_box.custom_minimum_size = Vector2(460, 0)
 	dialog.add_child(dialog_box)
 
+	weather = load("res://scripts/weather.gd").new()
+	ui.add_child(weather)
+	ui.move_child(weather, 0)
+
+	objective_label = Label.new()
+	objective_label.position = Vector2(14, 120)
+	objective_label.add_theme_font_size_override("font_size", 16)
+	objective_label.add_theme_color_override("font_outline_color", Color(0, 0, 0, 0.9))
+	objective_label.add_theme_constant_override("outline_size", 6)
+	ui.add_child(objective_label)
+
+	pause_panel = _panel(ui)
+	pause_panel.visible = false
+	var pv := VBoxContainer.new()
+	pv.add_theme_constant_override("separation", 8)
+	pv.custom_minimum_size = Vector2(320, 0)
+	pause_panel.add_child(pv)
+	var pt := Label.new()
+	pt.text = "Paused"
+	pt.add_theme_font_size_override("font_size", 24)
+	pv.add_child(pt)
+	_add_button(pv, "Resume", func(): _toggle_pause(false))
+	_add_button(pv, "Save game", func():
+		_save_game()
+		_on_log("Game saved."))
+	_add_slider(pv, "Music", Audio.music_vol, func(v): Audio.set_music_vol(v))
+	_add_slider(pv, "Effects", Audio.sfx_vol, func(v): Audio.set_sfx_vol(v))
+	_add_button(pv, "Main menu", func():
+		_save_game()
+		_toggle_pause(false)
+		skip_title = false
+		get_tree().reload_current_scene())
+	_add_button(pv, "Quit", func():
+		_save_game()
+		get_tree().quit())
+
+
+func _add_button(parent: Control, text: String, cb: Callable) -> Button:
+	var b := Button.new()
+	b.text = text
+	b.pressed.connect(cb)
+	parent.add_child(b)
+	return b
+
+
+func _add_slider(parent: Control, text: String, value: float, cb: Callable) -> void:
+	var l := Label.new()
+	l.text = text
+	parent.add_child(l)
+	var s := HSlider.new()
+	s.min_value = 0.0
+	s.max_value = 1.0
+	s.step = 0.05
+	s.value = value
+	s.value_changed.connect(cb)
+	parent.add_child(s)
+
+
+func _toggle_pause(on: bool) -> void:
+	pause_panel.visible = on
+	gs.paused = on
+	if on:
+		pause_panel.set_anchors_and_offsets_preset(Control.PRESET_CENTER, Control.PRESET_MODE_MINSIZE)
+
+
+func _read_save() -> Dictionary:
+	if not FileAccess.file_exists(SAVE_PATH):
+		return {}
+	var f := FileAccess.open(SAVE_PATH, FileAccess.READ)
+	var d = JSON.parse_string(f.get_as_text())
+	if d is Dictionary and d.has("gs") and d.has("world"):
+		return d
+	return {}
+
+
+func _save_game() -> void:
+	if title_layer != null:
+		return
+	var f := FileAccess.open(SAVE_PATH, FileAccess.WRITE)
+	if f:
+		f.store_string(JSON.stringify({"gs": gs.to_dict(), "world": world.to_dict()}))
+
+
+func _show_title() -> void:
+	gs.paused = true
+	title_layer = ColorRect.new()
+	title_layer.color = Color(0.04, 0.06, 0.1, 0.82)
+	title_layer.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.add_child(title_layer)
+	var c := CenterContainer.new()
+	c.set_anchors_preset(Control.PRESET_FULL_RECT)
+	title_layer.add_child(c)
+	var v := VBoxContainer.new()
+	v.add_theme_constant_override("separation", 10)
+	v.custom_minimum_size = Vector2(320, 0)
+	c.add_child(v)
+	var t := Label.new()
+	t.text = "Kingdom of Science"
+	t.add_theme_font_size_override("font_size", 52)
+	t.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	v.add_child(t)
+	var s := Label.new()
+	s.text = "Rebuild civilization from nothing. Reach the stars."
+	s.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	s.modulate = Color(1, 1, 1, 0.7)
+	v.add_child(s)
+	var sp := Control.new()
+	sp.custom_minimum_size = Vector2(0, 20)
+	v.add_child(sp)
+	if FileAccess.file_exists(SAVE_PATH):
+		_add_button(v, "Continue", func():
+			if not _read_save().is_empty():
+				load_save = true
+				skip_title = true
+				get_tree().reload_current_scene())
+	_add_button(v, "New game", func():
+		skip_title = true
+		if FileAccess.file_exists(SAVE_PATH):
+			DirAccess.remove_absolute(ProjectSettings.globalize_path(SAVE_PATH))
+		get_tree().reload_current_scene())
+	_add_button(v, "Quit", func(): get_tree().quit())
+
+
+const OBJECTIVES := [
+	["Gather wood and stone (E near trees and rocks)", "wood_stone"],
+	["Craft a stone axe", "tool1"],
+	["Build a Shelter", "shelter"],
+	["Research Agriculture", "agriculture"],
+	["Build a Farm", "farm"],
+	["Research Village Life", "village"],
+	["Reach the Bronze Age", "bronze_working"],
+	["Research Scholasticism", "scholasticism"],
+	["Research Photovoltaics", "photovoltaics"],
+	["Research Warp Drive", "warp_drive"],
+	["Build the Star Ark", "won"],
+]
+
+
+func _objective_done(key: String) -> bool:
+	match key:
+		"wood_stone": return gs.tool_tier >= 1 or gs.inv["stone"] >= 3.0 and gs.inv["wood"] >= 3.0
+		"tool1": return gs.tool_tier >= 1
+		"won": return gs.won
+		"shelter", "farm":
+			for b in gs.buildings:
+				if b["id"] == key:
+					return true
+			return false
+		_: return gs.techs.has(key)
+
+
+func _update_objective() -> void:
+	for o in OBJECTIVES:
+		if not _objective_done(o[1]):
+			objective_label.text = "Goal: " + o[0]
+			return
+	objective_label.text = ""
 
 func _tab(title: String) -> VBoxContainer:
 	var sc := ScrollContainer.new()
@@ -462,6 +657,6 @@ func _show_event(ev: Dictionary) -> void:
 
 func _show_victory() -> void:
 	Audio.sfx("victory")
-	_open_dialog("Get excited! The Moon awaits.",
-		"Your rocket lifts off. From bare hands to the stars, you rebuilt civilization. Well done.\n\nSurvived %d days." % gs.day,
+	_open_dialog("Get excited! The stars await.",
+		"The Star Ark's warp drive ignites. From bare hands to intergalactic travel, you rebuilt civilization and carried it beyond the galaxy. Well done.\n\nSurvived %d days." % gs.day,
 		[{"label": "Keep playing", "eff": {}}])

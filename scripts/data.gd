@@ -50,6 +50,13 @@ const BUILDINGS := {
 	"datacenter": {"name": "Datacenter", "letter": "Dc", "color": Color("5c6bc0"), "tech": "computing", "cost": {"steel": 20, "circuit": 10}, "jobs": 2, "cap": 0, "ins": {"power": 4.0, "circuit": 1.0}, "outs": {"science": 10.0}, "desc": "Computation drives research."},
 	"fusion_reactor": {"name": "Fusion reactor", "letter": "Fu", "color": Color("e040fb"), "tech": "fusion", "cost": {"steel": 40, "circuit": 20}, "jobs": 3, "cap": 0, "ins": {"circuit": 1.0}, "outs": {"power": 40.0}, "desc": "Near-limitless power."},
 	"ai_core": {"name": "AI core", "letter": "AI", "color": Color("ff4081"), "tech": "artificial_intelligence", "cost": {"steel": 30, "circuit": 30}, "jobs": 1, "cap": 0, "ins": {"power": 10.0}, "outs": {"science": 40.0}, "desc": "Machine-assisted science."},
+	"pasture": {"name": "Pasture", "letter": "Pa", "color": Color("8bc34a"), "tech": "animal_husbandry", "cost": {"wood": 8, "fiber": 6}, "jobs": 2, "cap": 0, "ins": {}, "outs": {"food": 3.5}, "desc": "Herds of animals. Steady food."},
+	"bank": {"name": "Bank", "letter": "Bk", "color": Color("c9a227"), "tech": "banking", "cost": {"brick": 12, "bronze": 4}, "jobs": 1, "cap": 0, "ins": {"coin": 2.0}, "outs": {"coin": 3.5}, "desc": "Invests coin for a return."},
+	"university": {"name": "University", "letter": "U", "color": Color("5e35b1"), "tech": "scholasticism", "cost": {"brick": 20, "iron": 10, "coin": 20}, "jobs": 3, "cap": 0, "ins": {"coin": 2.0}, "outs": {"science": 8.0}, "desc": "Teaching and research at scale."},
+	"solar_farm": {"name": "Solar farm", "letter": "So", "color": Color("ffca28"), "tech": "photovoltaics", "cost": {"steel": 15, "circuit": 5}, "jobs": 1, "cap": 0, "ins": {}, "outs": {"power": 12.0}, "desc": "Clean power from sunlight."},
+	"robotics_plant": {"name": "Robotics plant", "letter": "Ro", "color": Color("78909c"), "tech": "robotics", "cost": {"steel": 25, "circuit": 15}, "jobs": 2, "cap": 0, "ins": {"power": 6.0, "circuit": 1.0}, "outs": {"steel": 6.0}, "desc": "Automated steel production."},
+	"arcology": {"name": "Arcology", "letter": "Ar", "color": Color("4db6ac"), "tech": "arcology", "cost": {"steel": 40, "circuit": 15, "brick": 20}, "jobs": 0, "cap": 40, "ins": {}, "outs": {}, "desc": "A city in a single tower. Houses 40."},
+	"orbital_station": {"name": "Orbital station", "letter": "Os", "color": Color("b388ff"), "tech": "orbital_industry", "cost": {"steel": 60, "circuit": 50, "power": 40}, "jobs": 3, "cap": 0, "ins": {"power": 20.0}, "outs": {"science": 60.0, "coin": 20.0}, "desc": "Zero-gravity labs and factories."},
 }
 
 # one-off crafts: tier = tool tier granted, project = special win project
@@ -58,7 +65,8 @@ const RECIPES := {
 	"bronze_tools": {"name": "Bronze tools", "tech": "bronze_working", "cost": {"bronze": 4, "wood": 3}, "tier": 2, "desc": "Mine iron and coal; +1 yield."},
 	"iron_tools": {"name": "Iron tools", "tech": "ironworking", "cost": {"iron": 5, "wood": 3}, "tier": 3, "desc": "Sturdy tools. +1 yield."},
 	"steel_tools": {"name": "Steel tools", "tech": "steam_power", "cost": {"steel": 5, "wood": 3}, "tier": 4, "desc": "Best hand tools. +1 yield."},
-	"moon_rocket": {"name": "Moon Rocket", "tech": "space_program", "cost": {"steel": 50, "circuit": 40, "power": 100, "science": 200}, "tier": 0, "project": true, "desc": "Carry humanity to the Moon. Victory!"},
+	"moon_rocket": {"name": "Lunar Lander", "tech": "space_program", "cost": {"steel": 40, "circuit": 30, "power": 80}, "tier": 0, "desc": "First steps beyond Earth. Science +100."},
+	"star_ark": {"name": "Star Ark", "tech": "warp_drive", "cost": {"steel": 150, "circuit": 120, "power": 500, "science": 800, "coin": 200}, "tier": 0, "project": true, "desc": "Carry humanity to another galaxy. Victory!"},
 }
 
 const TECHS := {
@@ -79,6 +87,14 @@ const TECHS := {
 	"fusion": {"name": "Fusion Power", "era": 5, "sci": 300, "cost": {"circuit": 15, "steel": 20}, "req": ["computing"], "desc": "Fusion reactors."},
 	"artificial_intelligence": {"name": "Artificial Intelligence", "era": 5, "sci": 400, "cost": {"circuit": 25, "power": 100}, "req": ["computing", "civics"], "desc": "AI cores. Universal income policy."},
 	"space_program": {"name": "Space Program", "era": 5, "sci": 600, "cost": {"steel": 50, "circuit": 40, "power": 200}, "req": ["fusion", "artificial_intelligence"], "desc": "Unlocks the Moon Rocket."},
+	"animal_husbandry": {"name": "Animal Husbandry", "era": 1, "sci": 8, "cost": {"fiber": 8, "food": 10}, "req": ["agriculture"], "desc": "Pastures raise herds for food."},
+	"banking": {"name": "Banking", "era": 2, "sci": 35, "cost": {"coin": 20, "bronze": 3}, "req": ["trade"], "desc": "Banks grow your coin."},
+	"scholasticism": {"name": "Scholasticism", "era": 3, "sci": 70, "cost": {"coin": 30, "brick": 10}, "req": ["mathematics", "steam_power"], "desc": "Universities."},
+	"photovoltaics": {"name": "Photovoltaics", "era": 4, "sci": 140, "cost": {"circuit": 5, "steel": 5}, "req": ["electronics"], "desc": "Solar farms."},
+	"robotics": {"name": "Robotics", "era": 4, "sci": 180, "cost": {"circuit": 8, "steel": 10}, "req": ["computing"], "desc": "Robotics plants automate steel."},
+	"arcology": {"name": "Arcology", "era": 5, "sci": 320, "cost": {"steel": 30, "circuit": 10}, "req": ["robotics", "fusion"], "desc": "Giant self-sufficient towers."},
+	"orbital_industry": {"name": "Orbital Industry", "era": 5, "sci": 700, "cost": {"steel": 60, "circuit": 40, "power": 100}, "req": ["space_program"], "desc": "Orbital stations. Industry beyond the atmosphere."},
+	"warp_drive": {"name": "Warp Drive", "era": 5, "sci": 1000, "cost": {"circuit": 60, "power": 300, "steel": 60}, "req": ["orbital_industry", "arcology"], "desc": "Bend spacetime. Unlocks the Star Ark: intergalactic travel."},
 }
 
 const FACTIONS := {"farmers": "Farmers", "workers": "Workers", "scholars": "Scholars", "merchants": "Merchants"}
@@ -111,4 +127,19 @@ const EVENTS := [
 	{"title": "Foreign Delegation", "text": "A neighbouring settlement offers a trade pact.", "choices": [
 		{"label": "Sign it (+40 coin, farmers -4)", "eff": {"coin": 40, "farmers": -4}},
 		{"label": "Decline", "eff": {}}]},
+	{"title": "Plague Scare", "text": "A sickness spreads through the crowded streets.", "choices": [
+		{"label": "Quarantine and care (-20 food, workers +4)", "eff": {"food": -20, "workers": 4}},
+		{"label": "Carry on (everyone -6)", "eff": {"all": -6}}]},
+	{"title": "Inventor's Prototype", "text": "A tinkerer offers a working prototype of a new machine.", "choices": [
+		{"label": "Buy it (-30 coin, +40 science)", "eff": {"coin": -30, "science": 40}},
+		{"label": "Politely decline", "eff": {}}]},
+	{"title": "Bandits on the Road", "text": "Raiders threaten your caravans.", "choices": [
+		{"label": "Hire guards (-20 coin, merchants +6)", "eff": {"coin": -20, "merchants": 6}},
+		{"label": "Pay the toll (-15 coin)", "eff": {"coin": -15}}]},
+	{"title": "Bumper Harvest", "text": "The fields overflow this year.", "choices": [
+		{"label": "Store it (+30 food)", "eff": {"food": 30}},
+		{"label": "Sell it (+25 coin, farmers +5)", "eff": {"coin": 25, "farmers": 5}}]},
+	{"title": "Meteor Shower", "text": "Fragments rain from the sky and glow with strange metals.", "choices": [
+		{"label": "Collect them (+15 iron, +10 copper)", "eff": {"iron": 15, "copper": 10}},
+		{"label": "Admire from afar (everyone +3)", "eff": {"all": 3}}]},
 ]

@@ -24,7 +24,8 @@ const EMBLEMS := {
 	"mine_copper": [7, 9], "mine_iron": [7, 9], "coal_mine": [7, 9], "forge": [9, 8], "market": [10, 7],
 	"library": [9, 7], "academy": [11, 7], "factory": [9, 9], "chem_lab": [11, 10], "power_plant": [9, 9],
 	"apartment": [10, 7], "chip_fab": [9, 9], "hydroponics": [8, 9], "datacenter": [9, 9],
-	"fusion_reactor": [9, 8], "ai_core": [11, 7],
+	"fusion_reactor": [9, 8], "ai_core": [11, 7], "pasture": [8, 9], "bank": [10, 7], "university": [11, 7],
+	"solar_farm": [9, 9], "robotics_plant": [9, 9], "arcology": [11, 7], "orbital_station": [9, 8],
 }
 
 var gs: GameState
@@ -47,6 +48,8 @@ var popups := []
 var particles := []
 var villagers := []
 var time := 0.0
+var world_seed := 0
+var night := 0.0
 var town: Texture2D = load("res://assets/town.png")
 
 
@@ -57,6 +60,24 @@ func setup(state: GameState, seed_value: int = 0) -> void:
 	add_child(layer)
 	layer.draw.connect(_draw_entities)
 	queue_redraw()
+
+
+func to_dict() -> Dictionary:
+	var ns := []
+	for n in nodes:
+		ns.append([int(n["hits"]), float(n["respawn"])])
+	return {"seed": world_seed, "px": player_pos.x, "py": player_pos.y, "nodes": ns}
+
+
+func from_dict(d: Dictionary) -> void:
+	player_pos = Vector2(float(d.get("px", player_pos.x)), float(d.get("py", player_pos.y)))
+	var ns: Array = d.get("nodes", [])
+	for i in mini(ns.size(), nodes.size()):
+		nodes[i]["hits"] = int(ns[i][0])
+		nodes[i]["respawn"] = float(ns[i][1])
+	for b in gs.buildings:
+		for t in footprint(b["tile"]):
+			occupied[t] = true
 
 
 func tile_at(t: Vector2i) -> int:
@@ -80,6 +101,7 @@ func footprint(tile: Vector2i) -> Array:
 func _generate(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value if seed_value != 0 else randi()
+	world_seed = rng.seed
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
 	noise.frequency = 0.05
@@ -511,6 +533,10 @@ func _draw_building(b: Dictionary) -> void:
 		_spr(layer, town, c0, 7, top_left + Vector2(0, 64))
 		_spr(layer, town, c0 + 1, 7, top_left + Vector2(32, 64))
 		_spr(layer, town, c0, 7, top_left + Vector2(64, 64))
+		if night > 0.15:
+			var glow := Color(1.0, 0.82, 0.4, night * 0.75)
+			layer.draw_rect(Rect2(top_left + Vector2(8, 70), Vector2(16, 18)), glow)
+			layer.draw_rect(Rect2(top_left + Vector2(72, 70), Vector2(16, 18)), glow)
 		if id != "shelter" and id != "house":
 			_emblem(id, bottom + Vector2(0, -78))
 	else:
