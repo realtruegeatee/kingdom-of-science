@@ -549,80 +549,33 @@ func _draw_farm(p: Vector2) -> void:
 	layer.draw_rect(Rect2(o + Vector2(0, 30), Vector2(96, 3)), OUTLINE)
 
 
-const LOOKS := [
-	{"hair": "6b3f24", "skin": "f2c9a0", "top": "4f9d5a", "pants": "5b4a7a", "boots": "3b2a22"},
-	{"hair": "2a2a35", "skin": "d9a577", "top": "c8553d", "pants": "4a5568", "boots": "3b2a22"},
-	{"hair": "d9a441", "skin": "f2c9a0", "top": "4a7fc1", "pants": "6b4f3a", "boots": "2e2432"},
-	{"hair": "a0502a", "skin": "c58b5e", "top": "d9b44a", "pants": "5b4a7a", "boots": "3b2a22"},
-	{"hair": "e8e0d0", "skin": "e8b88e", "top": "8a5fb0", "pants": "4a5568", "boots": "2e2432"},
-	{"hair": "3b2a22", "skin": "8d5a3c", "top": "e08a3c", "pants": "6b4f3a", "boots": "2e2432"},
-]
+func _walker(tex: Texture2D, col: int, row: int, p: Vector2, dir: float, phase: float, walking: bool) -> void:
+	var fx := -1.0 if dir < 0.0 else 1.0
+	var hop := 0.0
+	var rock := 0.0
+	var squash := 1.0
+	if walking:
+		hop = roundf(absf(sin(phase)) * 4.0)
+		rock = roundf(sin(phase) * 1.5)
+		squash = 1.0
+	elif sin(time * 2.4) > 0.6:
+		hop = 1.0
+	var feet := Vector2(roundf(p.x), roundf(p.y) + 12.0)
+	var t := Transform2D(0.0, Vector2(fx, squash), 0.0, feet + Vector2(rock, -hop))
+	layer.draw_set_transform_matrix(t)
+	layer.draw_texture_rect_region(tex, Rect2(-16, -32, 32, 32), Rect2(col * 16, row * 16, 16, 16), Color.WHITE)
+	layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
-
-func _px(ox: float, oy: float, x: float, y: float, w: float, h: float, c: Color) -> void:
-	layer.draw_rect(Rect2(ox + x * 2.0, oy + y * 2.0, w * 2.0, h * 2.0), c)
-
-
-# Hand-drawn 12x16 pixel character with a 4-frame walk cycle.
-func _walker(look: Dictionary, p: Vector2, dir: float, phase: float, walking: bool) -> void:
-	var k := int(fposmod(phase, TAU) / (PI / 2.0)) if walking else -1
-	var bob := 1 if (k == 1 or k == 3) else 0
-	if not walking and sin(time * 2.4) > 0.6:
-		bob = 1
-	var lift := [0, 0]
-	var arm := [0, 0]
-	match k:
-		0:
-			lift = [0, 2]
-			arm = [1, -1]
-		1, 3:
-			lift = [1, 1]
-		2:
-			lift = [2, 0]
-			arm = [-1, 1]
-	var hair := Color(look["hair"])
-	var skin := Color(look["skin"])
-	var top := Color(look["top"])
-	var pants := Color(look["pants"])
-	var boots := Color(look["boots"])
-	var ox := roundf(p.x) - 12.0
-	var oy := roundf(p.y) + 12.0 - 32.0
-	for side in 2:
-		var x0 := 3 + side * 3
-		var bottom: int = 15 - int(lift[side])
-		_px(ox, oy, x0, 11, 3, bottom - 10, OUTLINE)
-		_px(ox, oy, x0 + 1, 11, 2, bottom - 11, pants)
-		_px(ox, oy, x0, bottom - 2, 3, 3, OUTLINE)
-		_px(ox, oy, x0 + 1, bottom - 2, 2, 2, boots)
-	var by := oy - bob * 2.0
-	for side in 2:
-		var ax := 1 if side == 0 else 10
-		var ay: int = 8 + int(arm[side])
-		_px(ox, by, ax - 1 + (1 if side == 1 else 0), ay - 1, 2, 4, OUTLINE)
-		_px(ox, by, ax, ay, 1, 1, top)
-		_px(ox, by, ax, ay + 1, 1, 1, skin)
-	_px(ox, by, 2, 7, 8, 5, OUTLINE)
-	_px(ox, by, 3, 7, 6, 4, top)
-	_px(ox, by, 3, 10, 6, 1, Color("3b2a22"))
-	_px(ox, by, 5, 10, 2, 1, Color("d9b44a"))
-	_px(ox, by, 2, 0, 8, 8, OUTLINE)
-	_px(ox, by, 3, 1, 6, 6, skin)
-	_px(ox, by, 3, 1, 6, 2, hair)
-	_px(ox, by, 3, 3, 1, 2, hair)
-	_px(ox, by, 8, 3, 1, 2, hair)
-	var e := 1 if dir >= 0.0 else 0
-	_px(ox, by, 4 + e, 4, 1, 1, OUTLINE)
-	_px(ox, by, 6 + e, 4, 1, 1, OUTLINE)
 
 func _draw_player() -> void:
 	var p := player_pos
 	_shadow(p + Vector2(0, 14), 10.0 - (absf(sin(walk_t)) * 1.5 if moving else 0.0), 3.5, 0.3)
 	if moving and absf(sin(walk_t)) < 0.08 and randf() < 0.5:
 		particles.append({"pos": p + Vector2(randf_range(-5, 5), 14), "vel": Vector2(randf_range(-20, 20), randf_range(-30, -10)), "t": 0.0, "color": Color(0.8, 0.72, 0.55, 0.7)})
-	_walker(LOOKS[0], p, player_dir, walk_t, moving)
+	_walker(dungeon, 1, 7, p, player_dir, walk_t, moving)
 
 
 func _draw_villager(v: Dictionary) -> void:
 	var p: Vector2 = v["pos"]
 	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
-	_walker(LOOKS[1 + (int(v["skin"][0]) + int(v["skin"][1])) % 5], p, v["dir"], float(v["t"]), v["wait"] <= 0.0)
+	_walker(dungeon, v["skin"][0], v["skin"][1], p, v["dir"], float(v["t"]), v["wait"] <= 0.0)
