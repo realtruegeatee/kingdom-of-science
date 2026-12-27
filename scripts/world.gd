@@ -48,7 +48,6 @@ var particles := []
 var villagers := []
 var time := 0.0
 var town: Texture2D = load("res://assets/town.png")
-var dungeon: Texture2D = load("res://assets/dungeon.png")
 
 
 func setup(state: GameState, seed_value: int = 0) -> void:
