@@ -14,3 +14,5 @@ A Godot 4 game about rebuilding civilization from nothing: survive, build a vill
 Smoke test: `tools\Godot_v4.8-stable_win64_console.exe --headless --path . -s tools/sim_test.gd`
 
 Data (techs, buildings, policies, events) lives in `scripts/data.gd`; simulation in `scripts/game_state.gd`.
+
+

@@ -39,8 +39,8 @@ func _ready() -> void:
 	add_child(world)
 	world.setup(gs)
 	camera = Camera2D.new()
-	camera.zoom = Vector2(1.8, 1.8)
-	camera.offset = Vector2(PANEL_W / 2.0 / 1.8, 0)
+	camera.zoom = Vector2(1.5, 1.5)
+	camera.offset = Vector2(PANEL_W / 2.0 / 1.5, 0)
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = World.W * World.TS
@@ -67,7 +67,7 @@ func _demo() -> void:
 	var c := Vector2i(World.W / 2, World.H / 2)
 	var ids := ["shelter", "farm", "house", "lumber_camp", "quarry", "kiln", "library", "smelter"]
 	for i in ids.size():
-		world.place(ids[i], c + Vector2i(-3 + (i % 4) * 2, -3 + (i / 4) * 2))
+		world.place(ids[i], c + Vector2i(-5 + (i % 4) * 4, -4 + (i / 4) * 3))
 	world.player_pos = world.tile_center(c + Vector2i(0, 3))
 
 
@@ -86,7 +86,7 @@ func _process(delta: float) -> void:
 		if Input.is_physical_key_pressed(KEY_R):
 			gs.think()
 		gs.tick(delta)
-	camera.position = world.player_pos
+	camera.position = world.player_pos.round()
 	var phase := gs.day_t / GameState.DAY_LEN
 	var b := lerpf(0.55, 1.0, clampf(sin(phase * PI) * 1.6, 0.0, 1.0))
 	night.color = Color(b * 0.92, b * 0.95, minf(1.0, b + 0.08))
@@ -129,26 +129,27 @@ func _on_log(msg: String) -> void:
 
 func _make_theme() -> Theme:
 	var th := Theme.new()
-	th.default_font_size = 15
+	
+	th.default_font_size = 16
 	var accent := Color("7bd88f")
-	th.set_stylebox("normal", "Button", _box(Color("2a3140"), 8, Color("3b4558")))
-	th.set_stylebox("hover", "Button", _box(Color("354057"), 8, accent))
-	th.set_stylebox("pressed", "Button", _box(Color("22402c"), 8, accent))
-	th.set_stylebox("disabled", "Button", _box(Color("1c212b"), 8, Color("272e3b")))
+	th.set_stylebox("normal", "Button", _box(Color("4a3c58"), 3, Color("2e2432")))
+	th.set_stylebox("hover", "Button", _box(Color("5d4c70"), 3, accent))
+	th.set_stylebox("pressed", "Button", _box(Color("2f5a3c"), 3, accent))
+	th.set_stylebox("disabled", "Button", _box(Color("30283a"), 3, Color("2e2432")))
 	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
-	th.set_color("font_color", "Button", Color("e8edf5"))
+	th.set_color("font_color", "Button", Color("f4ecde"))
 	th.set_color("font_hover_color", "Button", Color.WHITE)
-	th.set_color("font_disabled_color", "Button", Color("6f7a8c"))
+	th.set_color("font_disabled_color", "Button", Color("8a7d99"))
 	th.set_stylebox("panel", "TabContainer", _box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0)))
-	th.set_stylebox("tab_selected", "TabContainer", _box(Color("2f6b45"), 8, accent))
-	th.set_stylebox("tab_unselected", "TabContainer", _box(Color("222937"), 8, Color("2d3647")))
-	th.set_stylebox("tab_hovered", "TabContainer", _box(Color("2c3648"), 8, Color("46526a")))
-	th.set_stylebox("tab_disabled", "TabContainer", _box(Color("181c25"), 8, Color("222937")))
+	th.set_stylebox("tab_selected", "TabContainer", _box(Color("3f7a4f"), 3, Color("2e2432")))
+	th.set_stylebox("tab_unselected", "TabContainer", _box(Color("3a2f45"), 3, Color("2e2432")))
+	th.set_stylebox("tab_hovered", "TabContainer", _box(Color("4a3c58"), 3, Color("2e2432")))
+	th.set_stylebox("tab_disabled", "TabContainer", _box(Color("2a2233"), 3, Color("2e2432")))
 	th.set_color("font_selected_color", "TabContainer", Color.WHITE)
 	th.set_color("font_unselected_color", "TabContainer", Color("b9c3d4"))
 	th.set_color("font_disabled_color", "TabContainer", Color("566074"))
-	th.set_stylebox("background", "ProgressBar", _box(Color("1c212b"), 6, Color("2d3647")))
-	th.set_stylebox("fill", "ProgressBar", _box(accent, 6, accent))
+	th.set_stylebox("background", "ProgressBar", _box(Color("2a2233"), 2, Color("2e2432")))
+	th.set_stylebox("fill", "ProgressBar", _box(accent, 2, accent))
 	return th
 
 
@@ -156,7 +157,7 @@ func _box(bg: Color, radius: int, border: Color) -> StyleBoxFlat:
 	var sb := StyleBoxFlat.new()
 	sb.bg_color = bg
 	sb.set_corner_radius_all(radius)
-	sb.set_border_width_all(1 if border.a > 0.0 else 0)
+	sb.set_border_width_all(2 if border.a > 0.0 else 0)
 	sb.border_color = border
 	sb.content_margin_left = 10
 	sb.content_margin_right = 10
@@ -167,9 +168,9 @@ func _box(bg: Color, radius: int, border: Color) -> StyleBoxFlat:
 
 func _panel(parent: Node) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := _box(Color(0.07, 0.09, 0.13, 0.93), 12, Color(1, 1, 1, 0.12))
-	sb.shadow_color = Color(0, 0, 0, 0.35)
-	sb.shadow_size = 8
+	var sb := _box(Color("3a2f45"), 4, Color("2e2432"))
+	sb.shadow_color = Color(0, 0, 0, 0.25)
+	sb.shadow_size = 0
 	sb.set_content_margin_all(10)
 	p.add_theme_stylebox_override("panel", sb)
 	parent.add_child(p)
@@ -207,7 +208,7 @@ func _build_ui() -> void:
 	var tv := VBoxContainer.new()
 	top.add_child(tv)
 	top_label = Label.new()
-	top_label.add_theme_color_override("font_color", Color("e8edf5"))
+	top_label.add_theme_color_override("font_color", Color("f4ecde"))
 	tv.add_child(top_label)
 	chip_row = HFlowContainer.new()
 	chip_row.add_theme_constant_override("h_separation", 12)

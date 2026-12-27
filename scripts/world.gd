@@ -2,6 +2,7 @@ class_name World
 extends Node2D
 
 const TS := 32
+const S := 2
 const W := 96
 const H := 72
 const WATER := 0
@@ -10,7 +11,21 @@ const GRASS := 2
 const FOREST := 3
 const ROCK := 4
 
-const BASE_COLORS := [Color("2d6cae"), Color("e3d39b"), Color("6bb04f"), Color("46893b"), Color("9a978f")]
+const OUTLINE := Color("2e2432")
+const WATER_COL := Color("4c97d6")
+const WATER_DEEP := Color("3f84c4")
+const WATER_HI := Color("86c6ee")
+const FOAM := Color("d4eef8")
+
+const HOUSE_BLUE := ["shelter", "house", "library", "academy"]
+const HOUSE_RED := ["lumber_camp", "quarry", "clay_pit", "kiln", "smelter", "market", "mine_copper"]
+const EMBLEMS := {
+	"lumber_camp": [9, 10], "quarry": [7, 9], "clay_pit": [8, 10], "kiln": [10, 10], "smelter": [9, 8],
+	"mine_copper": [7, 9], "mine_iron": [7, 9], "coal_mine": [7, 9], "forge": [9, 8], "market": [10, 7],
+	"library": [9, 7], "academy": [11, 7], "factory": [9, 9], "chem_lab": [11, 10], "power_plant": [9, 9],
+	"apartment": [10, 7], "chip_fab": [9, 9], "hydroponics": [8, 9], "datacenter": [9, 9],
+	"fusion_reactor": [9, 8], "ai_core": [11, 7],
+}
 
 var gs: GameState
 var terrain := PackedInt32Array()
@@ -28,13 +43,14 @@ var near_node = null
 var font: Font = ThemeDB.fallback_font
 var popups := []
 var particles := []
+var villagers := []
 var time := 0.0
-var detail_noise := FastNoiseLite.new()
+var town: Texture2D = load("res://assets/town.png")
+var dungeon: Texture2D = load("res://assets/dungeon.png")
 
 
 func setup(state: GameState, seed_value: int = 0) -> void:
 	gs = state
-	detail_noise.frequency = 0.35
 	_generate(seed_value)
 	layer = Node2D.new()
 	add_child(layer)
@@ -56,12 +72,15 @@ func tile_center(t: Vector2i) -> Vector2:
 	return Vector2(t.x * TS + TS / 2.0, t.y * TS + TS / 2.0)
 
 
+func footprint(tile: Vector2i) -> Array:
+	return [tile + Vector2i(-1, 0), tile, tile + Vector2i(1, 0)]
+
+
 func _generate(seed_value: int) -> void:
 	var rng := RandomNumberGenerator.new()
 	rng.seed = seed_value if seed_value != 0 else randi()
 	var noise := FastNoiseLite.new()
 	noise.seed = rng.randi()
-	detail_noise.seed = rng.randi()
 	noise.frequency = 0.05
 	noise.fractal_octaves = 3
 	terrain.resize(W * H)
@@ -166,7 +185,46 @@ func update(delta: float, dir: Vector2, sprint: bool) -> void:
 		p["pos"] = p["pos"] + p["vel"] * delta
 		p["vel"] = p["vel"] + Vector2(0, 260) * delta
 	particles = particles.filter(func(p): return p["t"] < 0.5)
+	_update_villagers(delta)
 	layer.queue_redraw()
+
+
+func _update_villagers(delta: float) -> void:
+	var want := clampi(int(gs.pop) - 1, 0, 10)
+	while villagers.size() < want:
+		var home := _village_center()
+		villagers.append({"pos": home + Vector2(randf_range(-40, 40), randf_range(0, 40)), "target": home, "wait": randf() * 2.0,
+			"skin": [[2, 7], [3, 7], [4, 7], [4, 8], [3, 8], [1, 8]][villagers.size() % 6], "dir": 1.0, "t": randf() * 6.0})
+	while villagers.size() > want:
+		villagers.pop_back()
+	var home := _village_center()
+	for v in villagers:
+		v["t"] = float(v["t"]) + delta * 8.0
+		if v["wait"] > 0.0:
+			v["wait"] = float(v["wait"]) - delta
+			continue
+		var to: Vector2 = v["target"] - v["pos"]
+		if to.length() < 3.0:
+			v["wait"] = randf_range(1.0, 4.0)
+			var cand: Vector2 = home + Vector2(randf_range(-170, 170), randf_range(-60, 140))
+			if tile_at(world_to_tile(cand)) != WATER:
+				v["target"] = cand
+		else:
+			v["dir"] = signf(to.x) if absf(to.x) > 1.0 else v["dir"]
+			var nxt: Vector2 = v["pos"] + to.normalized() * 34.0 * delta
+			if tile_at(world_to_tile(nxt)) == WATER:
+				v["target"] = v["pos"]
+			else:
+				v["pos"] = nxt
+
+
+func _village_center() -> Vector2:
+	if gs.buildings.is_empty():
+		return tile_center(Vector2i(W / 2, H / 2)) + Vector2(0, 40)
+	var s := Vector2.ZERO
+	for b in gs.buildings:
+		s += tile_center(b["tile"])
+	return s / gs.buildings.size() + Vector2(0, 40)
 
 
 func try_gather() -> void:
@@ -183,7 +241,7 @@ func try_gather() -> void:
 	var amt := int(d["base"]) + gs.tool_tier
 	gs.add(d["item"], amt)
 	near_node["shake"] = 1.0
-	popups.append({"text": "+%d %s" % [amt, Data.ITEMS[d["item"]]], "pos": p, "t": 0.0, "color": Color("fff59d")})
+	popups.append({"text": "+%d %s" % [amt, Data.ITEMS[d["item"]]], "pos": p, "t": 0.0, "color": Color("fff3b0")})
 	var pc: Color = _node_color(near_node["type"])
 	for i in 6:
 		particles.append({"pos": p + Vector2(randf_range(-6, 6), -4), "vel": Vector2(randf_range(-70, 70), randf_range(-140, -60)), "t": 0.0, "color": pc})
@@ -194,10 +252,10 @@ func try_gather() -> void:
 
 func _node_color(kind: String) -> Color:
 	match kind:
-		"tree": return Color("2f7a35")
-		"bush": return Color("d63031")
-		"grass": return Color("a5d66a")
-		"rock": return Color("9a9a9a")
+		"tree": return Color("3b8a47")
+		"bush": return Color("d9433a")
+		"grass": return Color("8fcf5c")
+		"rock": return Color("9a98a8")
 		"clay": return Color("b5651d")
 		"copper": return Color("e08a3c")
 		"iron": return Color("b9644a")
@@ -205,56 +263,74 @@ func _node_color(kind: String) -> Color:
 
 
 func can_place(tile: Vector2i) -> bool:
-	if tile_at(tile) == WATER or occupied.has(tile):
-		return false
+	for t in footprint(tile):
+		if tile_at(t) == WATER or occupied.has(t):
+			return false
 	return player_pos.distance_to(tile_center(tile)) <= TS * 10.0
 
 
 func place(id: String, tile: Vector2i) -> bool:
 	if not can_place(tile) or not gs.build(id, tile):
 		return false
-	occupied[tile] = true
+	for t in footprint(tile):
+		occupied[t] = true
 	return true
+
+
+# ---------------- sprites ----------------
+
+func _spr(ci: CanvasItem, tex: Texture2D, col: int, row: int, pos: Vector2, cols := 1, rows := 1, mod := Color.WHITE, flip := false) -> void:
+	var src := Rect2(col * 16, row * 16, cols * 16, rows * 16)
+	var size := src.size * S
+	var tl := Vector2(roundf(pos.x), roundf(pos.y))
+	if flip:
+		ci.draw_set_transform(tl + Vector2(size.x, 0), 0.0, Vector2(-1, 1))
+		ci.draw_texture_rect_region(tex, Rect2(Vector2.ZERO, size), src, mod)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	else:
+		ci.draw_texture_rect_region(tex, Rect2(tl, size), src, mod)
 
 
 # ---------------- terrain ----------------
 
+func _is_soft(t: int) -> bool:
+	return t == GRASS or t == FOREST
+
+
 func _draw() -> void:
 	var rng := RandomNumberGenerator.new()
-	rng.seed = 12345
-	for y in H:
-		for x in W:
-			var t := tile_at(Vector2i(x, y))
-			var c: Color = BASE_COLORS[t]
-			var n := detail_noise.get_noise_2d(x * 0.9, y * 0.9) * 0.07
-			c = c.lightened(n) if n > 0.0 else c.darkened(-n)
-			draw_rect(Rect2(x * TS, y * TS, TS, TS), c)
+	rng.seed = 4242
 	for y in H:
 		for x in W:
 			var t := tile_at(Vector2i(x, y))
 			var o := Vector2(x * TS, y * TS)
 			match t:
-				GRASS, FOREST:
-					var dark := Color("2f6b2a") if t == FOREST else Color("4e9040")
-					var light := Color("7ec462") if t == GRASS else Color("5ea34a")
-					for i in 7:
-						var p := o + Vector2(rng.randf() * TS, rng.randf() * TS)
-						draw_line(p, p + Vector2(rng.randf_range(-2, 2), -rng.randf_range(3, 6)), dark if i % 2 == 0 else light, 1.5)
-					if t == GRASS and rng.randf() < 0.05:
-						draw_circle(o + Vector2(rng.randf() * TS, rng.randf() * TS), 1.6, Color(["#ffffff", "#ffd54f", "#f48fb1"][rng.randi() % 3]))
-				SAND:
-					for i in 6:
-						draw_circle(o + Vector2(rng.randf() * TS, rng.randf() * TS), 1.0, Color("c8b77a"))
-				ROCK:
-					for i in 2:
-						var p := o + Vector2(rng.randf() * TS, rng.randf() * TS)
-						draw_line(p, p + Vector2(rng.randf_range(-7, 7), rng.randf_range(-3, 3)), Color("77746d"), 1.5)
-					draw_circle(o + Vector2(rng.randf() * TS, rng.randf() * TS), 2.0, Color("b0ada5"))
 				WATER:
-					for i in 2:
-						var p := o + Vector2(rng.randf() * TS, rng.randf() * TS)
-						draw_line(p, p + Vector2(6, 0), Color(1, 1, 1, 0.16), 1.5)
-	# shorelines
+					draw_rect(Rect2(o, Vector2(TS, TS)), WATER_COL)
+					if rng.randf() < 0.3:
+						draw_rect(Rect2(o + Vector2(rng.randi_range(2, 20), rng.randi_range(4, 26)).floor() * 1.0, Vector2(8, 2)), WATER_HI)
+				GRASS, FOREST:
+					var r := rng.randf()
+					var col := 0 if r < 0.05 else (2 if r < 0.10 else 1)
+					var mod := Color.WHITE
+					_spr(self, town, col, 0, o, 1, 1, mod)
+				_:
+					var c := 1
+					var r := 2
+					if _is_soft(tile_at(Vector2i(x - 1, y))):
+						c = 0
+					elif _is_soft(tile_at(Vector2i(x + 1, y))):
+						c = 2
+					if _is_soft(tile_at(Vector2i(x, y - 1))):
+						r = 1
+					elif _is_soft(tile_at(Vector2i(x, y + 1))):
+						r = 3
+					var mod := Color(0.62, 0.6, 0.7) if t == ROCK else Color.WHITE
+					_spr(self, town, c, r, o, 1, 1, mod)
+					if t == ROCK and rng.randf() < 0.35:
+						var p := o + Vector2(rng.randi_range(4, 22), rng.randi_range(6, 24))
+						draw_rect(Rect2(p, Vector2(6, 4)), Color("4d4a5c"))
+						draw_rect(Rect2(p + Vector2(0, 0), Vector2(4, 2)), Color("8f8ca0"))
 	var dirs := [Vector2i(0, -1), Vector2i(1, 0), Vector2i(0, 1), Vector2i(-1, 0)]
 	for y in H:
 		for x in W:
@@ -263,10 +339,9 @@ func _draw() -> void:
 			for i in 4:
 				var nt := tile_at(Vector2i(x, y) + dirs[i])
 				if t == WATER and nt != WATER:
-					_edge(o, i, 3.0, Color(1, 1, 1, 0.55))
-					_edge(o, i, 8.0, Color(0.6, 0.85, 1, 0.22))
+					_edge(o, i, 6.0, Color(WATER_DEEP.r, WATER_DEEP.g, WATER_DEEP.b, 0.7))
 				elif t != WATER and nt == WATER:
-					_edge(o, i, 5.0, Color(0.55, 0.45, 0.25, 0.28))
+					_edge(o, i, 4.0, OUTLINE)
 
 
 func _edge(o: Vector2, side: int, w: float, c: Color) -> void:
@@ -278,17 +353,18 @@ func _edge(o: Vector2, side: int, w: float, c: Color) -> void:
 		3: r = Rect2(o.x, o.y, w, TS)
 	draw_rect(r, c)
 
+
 # ---------------- entities ----------------
 
-func _shadow(p: Vector2, rx: float, ry: float) -> void:
+func _shadow(p: Vector2, rx: float, ry: float, a := 0.22) -> void:
 	layer.draw_set_transform(p, 0.0, Vector2(1.0, ry / rx))
-	layer.draw_circle(Vector2.ZERO, rx, Color(0, 0, 0, 0.25))
+	layer.draw_circle(Vector2.ZERO, rx, Color(0.1, 0.08, 0.2, a))
 	layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 
 
 func _draw_entities() -> void:
 	var items := []
-	var view := 520.0
+	var view := 560.0
 	for n in nodes:
 		if n["respawn"] > 0.0:
 			continue
@@ -296,7 +372,9 @@ func _draw_entities() -> void:
 		if absf(p.x - player_pos.x) < view * 1.8 and absf(p.y - player_pos.y) < view:
 			items.append([p.y, 0, n])
 	for b in gs.buildings:
-		items.append([tile_center(b["tile"]).y, 1, b])
+		items.append([tile_center(b["tile"]).y + 12.0, 1, b])
+	for v in villagers:
+		items.append([v["pos"].y + 4.0, 3, v])
 	items.append([player_pos.y + 4.0, 2, null])
 	items.sort_custom(func(a, b): return a[0] < b[0])
 	for it in items:
@@ -304,133 +382,174 @@ func _draw_entities() -> void:
 			0: _draw_node(it[2])
 			1: _draw_building(it[2])
 			2: _draw_player()
+			3: _draw_villager(it[2])
 	if near_node != null:
 		var nd: Dictionary = Data.NODES[near_node["type"]]
 		var p := tile_center(near_node["tile"])
-		var pulse := 18.0 + sin(time * 6.0) * 1.5
-		layer.draw_arc(p, pulse, 0, TAU, 28, Color(1, 1, 1, 0.9), 2.0)
 		var ok: bool = gs.tool_tier >= int(nd["tier"])
 		var txt: String = "[E] %s" % nd["name"] if ok else "%s (needs %s)" % [nd["name"], Data.TOOL_NAMES[nd["tier"]]]
-		layer.draw_string_outline(font, p + Vector2(-70, -30), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, 4, Color(0, 0, 0, 0.8))
-		layer.draw_string(font, p + Vector2(-70, -30), txt, HORIZONTAL_ALIGNMENT_CENTER, 140, 13, Color.WHITE if ok else Color("ff8a80"))
+		var bob := roundf(sin(time * 6.0) * 2.0)
+		var top := p + Vector2(0, -48 + bob)
+		layer.draw_colored_polygon(PackedVector2Array([top + Vector2(-6, -6), top + Vector2(6, -6), top + Vector2(0, 2)]), Color.WHITE if ok else Color("ff8a80"))
+		layer.draw_string_outline(font, top + Vector2(-80, -12), txt, HORIZONTAL_ALIGNMENT_CENTER, 160, 13, 5, OUTLINE)
+		layer.draw_string(font, top + Vector2(-80, -12), txt, HORIZONTAL_ALIGNMENT_CENTER, 160, 13, Color.WHITE if ok else Color("ff8a80"))
 	if placing != "":
 		var good := can_place(hover_tile) and gs.can_afford(gs.building_cost(placing))
-		var c := Color(0.2, 1, 0.3, 0.45) if good else Color(1, 0.2, 0.2, 0.45)
-		layer.draw_rect(Rect2(hover_tile.x * TS, hover_tile.y * TS, TS, TS), c)
-		layer.draw_rect(Rect2(hover_tile.x * TS, hover_tile.y * TS, TS, TS), Color(1, 1, 1, 0.8), false, 2.0)
+		var c := Color(0.3, 1, 0.4, 0.4) if good else Color(1, 0.3, 0.3, 0.4)
+		for t in footprint(hover_tile):
+			layer.draw_rect(Rect2(t.x * TS, t.y * TS, TS, TS), c)
+		layer.draw_rect(Rect2((hover_tile.x - 1) * TS, hover_tile.y * TS, TS * 3, TS), Color(1, 1, 1, 0.9), false, 2.0)
 		layer.draw_arc(player_pos, TS * 10.0, 0, TAU, 64, Color(1, 1, 1, 0.18), 2.0)
 	for p in particles:
 		var a := 1.0 - float(p["t"]) / 0.5
 		var c: Color = p["color"]
-		layer.draw_rect(Rect2(p["pos"] - Vector2(2, 2), Vector2(4, 4)), Color(c.r, c.g, c.b, a))
+		layer.draw_rect(Rect2(p["pos"].floor() - Vector2(2, 2), Vector2(4, 4)), Color(c.r, c.g, c.b, a))
 	for p in popups:
 		var k: float = p["t"] / 1.1
-		var pos: Vector2 = p["pos"] + Vector2(-50, -34 - k * 28.0)
+		var pos: Vector2 = p["pos"] + Vector2(-50, -50 - k * 28.0)
 		var col: Color = p["color"]
 		col.a = 1.0 - k * k
-		layer.draw_string_outline(font, pos, p["text"], HORIZONTAL_ALIGNMENT_CENTER, 100, 15, 5, Color(0, 0, 0, col.a))
+		var oc := OUTLINE
+		oc.a = col.a
+		layer.draw_string_outline(font, pos, p["text"], HORIZONTAL_ALIGNMENT_CENTER, 100, 15, 6, oc)
 		layer.draw_string(font, pos, p["text"], HORIZONTAL_ALIGNMENT_CENTER, 100, 15, col)
 
 
 func _draw_node(n: Dictionary) -> void:
 	var p := tile_center(n["tile"])
 	var s := float(n["shake"])
-	p.x += sin(time * 70.0) * 2.5 * s
+	p.x += roundf(sin(time * 70.0) * 2.0 * s) * 1.0
 	var v := float(n["var"])
 	match n["type"]:
 		"tree":
-			var sc := 0.85 + v * 0.35
-			_shadow(p + Vector2(2, 11), 13.0 * sc, 5.0 * sc)
-			layer.draw_rect(Rect2(p.x - 3, p.y - 2, 6, 14), Color("6b4423"))
-			layer.draw_circle(p + Vector2(0, -6) * sc, 13.0 * sc, Color("1f5e22"))
-			layer.draw_circle(p + Vector2(-3, -9) * sc, 10.0 * sc, Color("2f7d32"))
-			layer.draw_circle(p + Vector2(-5, -12) * sc, 5.0 * sc, Color("4caf50"))
+			_shadow(p + Vector2(0, 12), 13.0, 4.5)
+			var base := p + Vector2(-16, 14)
+			if v < 0.5:
+				_spr(layer, town, 4, 0, base + Vector2(0, -64), 1, 2)
+			elif v < 0.75:
+				_spr(layer, town, 3, 0, base + Vector2(0, -64), 1, 2)
+			elif v < 0.9:
+				_spr(layer, town, 4, 2, base + Vector2(0, -32))
+			else:
+				_spr(layer, town, 3, 2, base + Vector2(0, -32))
 		"bush":
-			_shadow(p + Vector2(0, 8), 11.0, 4.0)
-			layer.draw_circle(p + Vector2(-5, 1), 7, Color("2e7d32"))
-			layer.draw_circle(p + Vector2(5, 1), 7, Color("2e7d32"))
-			layer.draw_circle(p + Vector2(0, -3), 8, Color("3a9d45"))
-			for o in [Vector2(-4, -2), Vector2(4, 1), Vector2(0, -6), Vector2(-7, 3)]:
-				layer.draw_circle(p + o, 2.2, Color("e53935"))
-				layer.draw_circle(p + o + Vector2(-0.6, -0.6), 0.8, Color("ff8a80"))
+			_shadow(p + Vector2(0, 11), 11.0, 4.0)
+			_spr(layer, town, 5, 0, p + Vector2(-16, -14))
+			for o in [Vector2(-8, -4), Vector2(2, -8), Vector2(6, 0)]:
+				layer.draw_rect(Rect2(p + o, Vector2(4, 4)), Color("e0453c"))
+				layer.draw_rect(Rect2(p + o, Vector2(2, 2)), Color("ff9a8a"))
 		"grass":
-			for i in 6:
-				var bx := p.x - 10 + i * 4
-				layer.draw_line(Vector2(bx, p.y + 7), Vector2(bx + sin(time * 2 + i) * 2 + (i - 3) * 1.5, p.y - 8 - (i % 2) * 3), Color("a5d66a") if i % 2 == 0 else Color("7cb342"), 2.0)
-			layer.draw_circle(p + Vector2(0, -6), 2.5, Color("fff176"))
+			_spr(layer, town, 5, 1, p + Vector2(-16, -12))
+			if v > 0.5:
+				_spr(layer, town, 5, 1, p + Vector2(-2, -4), 1, 1, Color(0.9, 1, 0.85))
 		"clay":
-			_shadow(p + Vector2(0, 3), 11.0, 7.0)
-			layer.draw_set_transform(p, 0.0, Vector2(1.0, 0.65))
-			layer.draw_circle(Vector2.ZERO, 11, Color("9c5a1c"))
-			layer.draw_circle(Vector2(-2, -2), 8, Color("c27a35"))
+			layer.draw_set_transform(Vector2(roundf(p.x), roundf(p.y + 4)), 0.0, Vector2(1.0, 0.6))
+			layer.draw_circle(Vector2.ZERO, 15, OUTLINE)
+			layer.draw_circle(Vector2.ZERO, 12, Color("b8643c"))
+			layer.draw_circle(Vector2(-3, -3), 7, Color("d98a56"))
 			layer.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
 		_:
 			_draw_rock(p, n["type"], v)
 
 
 func _draw_rock(p: Vector2, kind: String, v: float) -> void:
-	_shadow(p + Vector2(0, 9), 12.0, 4.5)
-	var base := Color("747474")
-	var hi := Color("a3a3a3")
+	_shadow(p + Vector2(0, 11), 13.0, 4.5)
+	var base := Color("8d8a9e")
+	var hi := Color("b9b6c8")
+	var lo := Color("6b687d")
 	var fleck := Color.WHITE
 	match kind:
 		"copper":
-			base = Color("5f5a55")
-			fleck = Color("e8903f")
+			fleck = Color("f0a050")
 		"iron":
-			base = Color("4f4a47")
-			fleck = Color("c7664a")
+			fleck = Color("d9795a")
 		"coal":
-			base = Color("2b2b2e")
-			hi = Color("55555c")
-			fleck = Color("111114")
-	var pts := PackedVector2Array([
-		p + Vector2(-11, 8), p + Vector2(-12, -2), p + Vector2(-5, -10), p + Vector2(5, -9),
-		p + Vector2(12, -1), p + Vector2(10, 8)])
-	layer.draw_colored_polygon(pts, base)
-	layer.draw_colored_polygon(PackedVector2Array([p + Vector2(-12, -2), p + Vector2(-5, -10), p + Vector2(5, -9), p + Vector2(-1, -2)]), hi)
+			base = Color("3c3a47")
+			hi = Color("5c5a6b")
+			lo = Color("2a2833")
+			fleck = Color("15141b")
+	var q := Vector2(roundf(p.x), roundf(p.y))
+	var pts := PackedVector2Array([q + Vector2(-14, 12), q + Vector2(-16, 0), q + Vector2(-8, -12), q + Vector2(6, -14), q + Vector2(16, -2), q + Vector2(14, 12)])
+	layer.draw_colored_polygon(pts, OUTLINE)
+	var inner := PackedVector2Array([q + Vector2(-12, 10), q + Vector2(-13, 0), q + Vector2(-6, -10), q + Vector2(5, -11), q + Vector2(13, -2), q + Vector2(12, 10)])
+	layer.draw_colored_polygon(inner, base)
+	layer.draw_colored_polygon(PackedVector2Array([q + Vector2(-13, 0), q + Vector2(-6, -10), q + Vector2(5, -11), q + Vector2(0, -2)]), hi)
+	layer.draw_rect(Rect2(q + Vector2(-12, 6), Vector2(24, 4)), lo)
 	if kind != "rock":
-		for o in [Vector2(-5, 2), Vector2(4, 3), Vector2(0, -4), Vector2(7, -3)]:
-			layer.draw_circle(p + o, 2.4 + v, fleck)
-			layer.draw_circle(p + o + Vector2(-0.7, -0.7), 0.9, fleck.lightened(0.5))
+		for o in [Vector2(-7, 0), Vector2(4, 2), Vector2(-1, -6), Vector2(8, -3)]:
+			layer.draw_rect(Rect2(q + o, Vector2(4, 4)), fleck)
+			layer.draw_rect(Rect2(q + o, Vector2(2, 2)), fleck.lightened(0.45))
 
 
 func _draw_building(b: Dictionary) -> void:
-	var d: Dictionary = Data.BUILDINGS[b["id"]]
+	var id: String = b["id"]
+	var d: Dictionary = Data.BUILDINGS[id]
 	var p := tile_center(b["tile"])
-	var c: Color = d["color"]
-	_shadow(p + Vector2(0, 14), 19.0, 5.0)
-	layer.draw_rect(Rect2(p.x - 14, p.y - 6, 28, 20), c)
-	layer.draw_rect(Rect2(p.x - 14, p.y + 8, 28, 6), c.darkened(0.25))
-	layer.draw_colored_polygon(PackedVector2Array([p + Vector2(-18, -5), p + Vector2(18, -5), p + Vector2(0, -22)]), c.darkened(0.35))
-	layer.draw_colored_polygon(PackedVector2Array([p + Vector2(-18, -5), p + Vector2(0, -22), p + Vector2(0, -5)]), c.darkened(0.2))
-	layer.draw_rect(Rect2(p.x - 14, p.y - 6, 28, 20), Color(0, 0, 0, 0.7), false, 1.5)
-	layer.draw_rect(Rect2(p.x - 3, p.y + 3, 6, 11), Color(0.15, 0.1, 0.05))
-	layer.draw_string_outline(font, p + Vector2(-16, -1), d["letter"], HORIZONTAL_ALIGNMENT_CENTER, 32, 12, 4, Color(0, 0, 0, 0.8))
-	layer.draw_string(font, p + Vector2(-16, -1), d["letter"], HORIZONTAL_ALIGNMENT_CENTER, 32, 12, Color.WHITE)
+	var bottom := p + Vector2(0, TS / 2.0)
+	if id == "farm":
+		_draw_farm(p)
+		return
+	_shadow(bottom + Vector2(0, -2), 44.0, 8.0, 0.2)
+	var top_left := bottom + Vector2(-48, -96)
+	if id in HOUSE_BLUE or id in HOUSE_RED:
+		var red := id in HOUSE_RED
+		var c0 := 4 if red else 0
+		for i in 3:
+			_spr(layer, town, c0 + i, 4, top_left + Vector2(i * 32, 0), 1, 2)
+		_spr(layer, town, c0, 7, top_left + Vector2(0, 64))
+		_spr(layer, town, c0 + 1, 7, top_left + Vector2(32, 64))
+		_spr(layer, town, c0, 7, top_left + Vector2(64, 64))
+		if id != "shelter" and id != "house":
+			_emblem(id, bottom + Vector2(0, -78))
+	else:
+		_stone_block(id, d, bottom)
 	if int(d["jobs"]) > 0:
 		var staffed := float(b["workers"]) > 0.0
-		layer.draw_circle(p + Vector2(14, -14), 5, Color(0, 0, 0, 0.6))
-		layer.draw_circle(p + Vector2(14, -14), 3.5, Color("66bb6a") if staffed else Color("ef5350"))
-		if staffed:
-			layer.draw_circle(p + Vector2(14 + sin(time * 3) * 0.1, -24 - fmod(time * 10.0, 8.0)), 1.5, Color(1, 1, 1, 0.4))
+		var dot := bottom + Vector2(40, -88)
+		layer.draw_circle(dot, 6, OUTLINE)
+		layer.draw_circle(dot, 4, Color("6fd46f") if staffed else Color("e8564f"))
+		if staffed and id in ["kiln", "smelter", "forge", "power_plant", "factory"]:
+			for i in 3:
+				var k := fmod(time * 0.8 + i * 0.33, 1.0)
+				var sp := bottom + Vector2(-24 + sin(k * 6.0) * 4.0, -96 - k * 36.0)
+				layer.draw_circle(sp, 3.0 + k * 4.0, Color(0.85, 0.85, 0.9, 0.5 * (1.0 - k)))
+
+
+func _stone_block(id: String, d: Dictionary, bottom: Vector2) -> void:
+	var tl := bottom + Vector2(-48, -96)
+	for r in 3:
+		for c in 3:
+			_spr(layer, town, c, 8 + r, tl + Vector2(c * 32, r * 32), 1, 1)
+	var col: Color = d["color"]
+	layer.draw_rect(Rect2(tl + Vector2(8, 8), Vector2(80, 10)), OUTLINE)
+	layer.draw_rect(Rect2(tl + Vector2(10, 10), Vector2(76, 6)), col)
+	_emblem(id, bottom + Vector2(0, -48))
+
+
+func _emblem(id: String, center: Vector2) -> void:
+	var e = EMBLEMS.get(id, [10, 7])
+	_spr(layer, town, e[0], e[1], center + Vector2(-16, -16))
+
+
+func _draw_farm(p: Vector2) -> void:
+	var o := p + Vector2(-48, -16)
+	for i in 3:
+		_spr(layer, town, 1, 2, o + Vector2(i * 32, 0), 1, 1, Color(0.78, 0.6, 0.5))
+		_spr(layer, town, 5, 1, o + Vector2(i * 32, -4))
+		_spr(layer, town, 5, 1, o + Vector2(i * 32 + 8, 8), 1, 1, Color(0.85, 1, 0.8))
+	layer.draw_rect(Rect2(o + Vector2(0, 30), Vector2(96, 3)), OUTLINE)
 
 
 func _draw_player() -> void:
+	var bob := absf(sin(walk_t)) * 3.0 if moving else 0.0
 	var p := player_pos
-	var bob := absf(sin(walk_t)) * 2.5 if moving else sin(time * 2.0) * 0.5
-	var leg := sin(walk_t) * 4.0 if moving else 0.0
-	_shadow(p + Vector2(0, 11), 9.0, 3.5)
-	layer.draw_line(p + Vector2(-3, 6), p + Vector2(-3 + leg, 12), Color("37474f"), 3.0)
-	layer.draw_line(p + Vector2(3, 6), p + Vector2(3 - leg, 12), Color("37474f"), 3.0)
-	var q := p + Vector2(0, -bob)
-	layer.draw_rect(Rect2(q.x - 6, q.y - 5, 12, 12), Color("6f8f5a"))
-	layer.draw_rect(Rect2(q.x - 6, q.y + 3, 12, 4), Color("8d6e63"))
-	layer.draw_circle(q + Vector2(0, -10), 7, Color("f6cfa0"))
-	var hair := Color("4a3426")
-	layer.draw_colored_polygon(PackedVector2Array([
-		q + Vector2(-8, -9), q + Vector2(-8, -16), q + Vector2(-3, -18), q + Vector2(0, -17),
-		q + Vector2(4, -18), q + Vector2(8, -15), q + Vector2(8, -13), q + Vector2(8, -9),
-		q + Vector2(0, -12)]), hair)
-	layer.draw_circle(q + Vector2(2.5 * player_dir, -9), 1.2, Color("222222"))
-	layer.draw_circle(q + Vector2(-1.5 * player_dir, -9), 1.2, Color("222222"))
+	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
+	_spr(layer, dungeon, 1, 7, Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, player_dir < 0.0)
+
+
+func _draw_villager(v: Dictionary) -> void:
+	var p: Vector2 = v["pos"]
+	var bob := absf(sin(float(v["t"]))) * 2.0 if v["wait"] <= 0.0 else 0.0
+	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
+	var sk: Array = v["skin"]
+	_spr(layer, dungeon, sk[0], sk[1], Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, v["dir"] < 0.0)
