@@ -16,3 +16,6 @@ Smoke test: `tools\Godot_v4.8-stable_win64_console.exe --headless --path . -s to
 Data (techs, buildings, policies, events) lives in `scripts/data.gd`; simulation in `scripts/game_state.gd`.
 
 
+
+- Font: Pixelify Sans (SIL OFL 1.1), see assets/fonts/OFL.txt.
+- Music and sound effects are synthesised by tools/make_audio.js (original, no samples). Press M to mute.

@@ -52,6 +52,7 @@ func _ready() -> void:
 	gs.log_added.connect(_on_log)
 	gs.event_requested.connect(_show_event)
 	gs.victory.connect(_show_victory)
+	gs.tech_done.connect(func(): Audio.sfx("research"))
 	_on_log("You wake with nothing. Gather, craft, and build a civilization from the ground up.")
 	_on_log("WASD move (Shift sprint) | E gather | R think | Esc cancel build")
 	if "--demo" in OS.get_cmdline_user_args():
@@ -97,6 +98,8 @@ func _process(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_M:
+		_on_log("Sound off." if Audio.toggle_mute() else "Sound on.")
 	if gs.paused:
 		return
 	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
@@ -130,7 +133,8 @@ func _on_log(msg: String) -> void:
 func _make_theme() -> Theme:
 	var th := Theme.new()
 	
-	th.default_font_size = 16
+	th.default_font = preload("res://assets/fonts/ui.ttf")
+	th.default_font_size = 17
 	var accent := Color("7bd88f")
 	th.set_stylebox("normal", "Button", _box(Color("4a3c58"), 3, Color("2e2432")))
 	th.set_stylebox("hover", "Button", _box(Color("5d4c70"), 3, accent))
@@ -389,6 +393,7 @@ func _refresh_ui() -> void:
 		var amt := int(gs.inv[k])
 		chips[k]["box"].visible = amt >= 1 or k == "food"
 		chips[k]["label"].text = "%s %d" % [Data.ITEMS[k], amt]
+	Audio.set_era(gs.era())
 	top_label.text = "%s   Day %d   Pop %d/%d   Jobs %d/%d   HP %d   Hunger %d   Tools: %s" % [
 		Data.ERAS[gs.era()], gs.day, int(gs.pop), gs.capacity(), gs.jobs_filled, gs.jobs_total,
 		int(gs.health), int(gs.hunger), Data.TOOL_NAMES[gs.tool_tier]]
@@ -451,10 +456,12 @@ func _close_dialog(eff: Dictionary) -> void:
 
 
 func _show_event(ev: Dictionary) -> void:
+	Audio.sfx("event")
 	_open_dialog(ev["title"], ev["text"], ev["choices"])
 
 
 func _show_victory() -> void:
+	Audio.sfx("victory")
 	_open_dialog("Get excited! The Moon awaits.",
 		"Your rocket lifts off. From bare hands to the stars, you rebuilt civilization. Well done.\n\nSurvived %d days." % gs.day,
 		[{"label": "Keep playing", "eff": {}}])

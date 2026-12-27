@@ -40,7 +40,7 @@ var placing := ""
 var hover_tile := Vector2i.ZERO
 var layer: Node2D
 var near_node = null
-var font: Font = ThemeDB.fallback_font
+var font: Font = preload("res://assets/fonts/ui.ttf")
 var popups := []
 var particles := []
 var villagers := []
@@ -234,6 +234,7 @@ func try_gather() -> void:
 	var p := tile_center(near_node["tile"])
 	if gs.tool_tier < int(d["tier"]):
 		gather_cd = 1.0
+		Audio.sfx("fail")
 		gs.say("%s needs %s." % [d["name"], Data.TOOL_NAMES[d["tier"]]])
 		popups.append({"text": "Need %s" % Data.TOOL_NAMES[d["tier"]], "pos": p, "t": 0.0, "color": Color("ff8a80")})
 		return
@@ -241,6 +242,7 @@ func try_gather() -> void:
 	var amt := int(d["base"]) + gs.tool_tier
 	gs.add(d["item"], amt)
 	near_node["shake"] = 1.0
+	Audio.sfx("hit" if near_node["type"] in ["tree", "rock", "copper", "iron"] else "pop")
 	popups.append({"text": "+%d %s" % [amt, Data.ITEMS[d["item"]]], "pos": p, "t": 0.0, "color": Color("fff3b0")})
 	var pc: Color = _node_color(near_node["type"])
 	for i in 6:
@@ -274,16 +276,22 @@ func place(id: String, tile: Vector2i) -> bool:
 		return false
 	for t in footprint(tile):
 		occupied[t] = true
+	Audio.sfx("build")
 	return true
 
 
 # ---------------- sprites ----------------
 
-func _spr(ci: CanvasItem, tex: Texture2D, col: int, row: int, pos: Vector2, cols := 1, rows := 1, mod := Color.WHITE, flip := false) -> void:
+func _spr(ci: CanvasItem, tex: Texture2D, col: int, row: int, pos: Vector2, cols := 1, rows := 1, mod := Color.WHITE, flip := false, sway := 0.0) -> void:
 	var src := Rect2(col * 16, row * 16, cols * 16, rows * 16)
 	var size := src.size * S
 	var tl := Vector2(roundf(pos.x), roundf(pos.y))
-	if flip:
+	if sway != 0.0:
+		var org := tl + Vector2(size.x * 0.5, size.y)
+		ci.draw_set_transform_matrix(Transform2D(Vector2(1, 0), Vector2(sway, 1), org))
+		ci.draw_texture_rect_region(tex, Rect2(Vector2(-size.x * 0.5, -size.y), size), src, mod)
+		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
+	elif flip:
 		ci.draw_set_transform(tl + Vector2(size.x, 0), 0.0, Vector2(-1, 1))
 		ci.draw_texture_rect_region(tex, Rect2(Vector2.ZERO, size), src, mod)
 		ci.draw_set_transform(Vector2.ZERO, 0.0, Vector2.ONE)
@@ -420,21 +428,22 @@ func _draw_node(n: Dictionary) -> void:
 	var s := float(n["shake"])
 	p.x += roundf(sin(time * 70.0) * 2.0 * s) * 1.0
 	var v := float(n["var"])
+	var sw := sin(time * 1.6 + p.x * 0.05) * 0.035 + sin(time * 3.1 + p.y * 0.07) * 0.012
 	match n["type"]:
 		"tree":
 			_shadow(p + Vector2(0, 12), 13.0, 4.5)
 			var base := p + Vector2(-16, 14)
 			if v < 0.5:
-				_spr(layer, town, 4, 0, base + Vector2(0, -64), 1, 2)
+				_spr(layer, town, 4, 0, base + Vector2(0, -64), 1, 2, Color.WHITE, false, sw)
 			elif v < 0.75:
-				_spr(layer, town, 3, 0, base + Vector2(0, -64), 1, 2)
+				_spr(layer, town, 3, 0, base + Vector2(0, -64), 1, 2, Color.WHITE, false, sw)
 			elif v < 0.9:
-				_spr(layer, town, 4, 2, base + Vector2(0, -32))
+				_spr(layer, town, 4, 2, base + Vector2(0, -32), 1, 1, Color.WHITE, false, sw)
 			else:
-				_spr(layer, town, 3, 2, base + Vector2(0, -32))
+				_spr(layer, town, 3, 2, base + Vector2(0, -32), 1, 1, Color.WHITE, false, sw)
 		"bush":
 			_shadow(p + Vector2(0, 11), 11.0, 4.0)
-			_spr(layer, town, 5, 0, p + Vector2(-16, -14))
+			_spr(layer, town, 5, 0, p + Vector2(-16, -14), 1, 1, Color.WHITE, false, sw * 0.7)
 			for o in [Vector2(-8, -4), Vector2(2, -8), Vector2(6, 0)]:
 				layer.draw_rect(Rect2(p + o, Vector2(4, 4)), Color("e0453c"))
 				layer.draw_rect(Rect2(p + o, Vector2(2, 2)), Color("ff9a8a"))
@@ -544,7 +553,10 @@ func _draw_player() -> void:
 	var bob := absf(sin(walk_t)) * 3.0 if moving else 0.0
 	var p := player_pos
 	_shadow(p + Vector2(0, 14), 10.0, 3.5, 0.3)
-	_spr(layer, dungeon, 1, 7, Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, player_dir < 0.0)
+	var tilt := sin(walk_t) * 0.12 if moving else sin(time * 2.0) * 0.015
+	if moving and absf(sin(walk_t)) < 0.08 and randf() < 0.5:
+		particles.append({"pos": p + Vector2(randf_range(-5, 5), 14), "vel": Vector2(randf_range(-20, 20), randf_range(-30, -10)), "t": 0.0, "color": Color(0.8, 0.72, 0.55, 0.7)})
+	_spr(layer, dungeon, 1, 7, Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, false, tilt) if player_dir >= 0.0 else _spr(layer, dungeon, 1, 7, Vector2(p.x - 16, p.y - 20 - roundf(bob)), 1, 1, Color.WHITE, true)
 
 
 func _draw_villager(v: Dictionary) -> void:

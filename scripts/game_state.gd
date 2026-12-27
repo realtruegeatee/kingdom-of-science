@@ -4,6 +4,7 @@ extends RefCounted
 signal log_added(msg: String)
 signal event_requested(event: Dictionary)
 signal victory
+signal tech_done
 
 const CYCLE := 3.0
 const DAY_LEN := 30.0
@@ -116,6 +117,7 @@ func research(id: String) -> bool:
 	pay(tech_cost(id))
 	var old_era := era()
 	techs[id] = true
+	tech_done.emit()
 	say("Researched %s!" % Data.TECHS[id]["name"])
 	if era() > old_era:
 		say("A new age dawns: %s." % Data.ERAS[era()])
