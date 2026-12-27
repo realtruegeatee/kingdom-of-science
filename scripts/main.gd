@@ -6,8 +6,10 @@ var gs: GameState
 var world: World
 var camera: Camera2D
 var night: CanvasModulate
-var ui: CanvasLayer
+var ui: Control
 var top_label: Label
+var chips := {}
+var chip_row: HFlowContainer
 var log_label: Label
 var tabs: TabContainer
 var build_box: VBoxContainer
@@ -37,7 +39,8 @@ func _ready() -> void:
 	add_child(world)
 	world.setup(gs)
 	camera = Camera2D.new()
-	camera.zoom = Vector2(1.5, 1.5)
+	camera.zoom = Vector2(1.8, 1.8)
+	camera.offset = Vector2(PANEL_W / 2.0 / 1.8, 0)
 	camera.limit_left = 0
 	camera.limit_top = 0
 	camera.limit_right = World.W * World.TS
@@ -51,6 +54,21 @@ func _ready() -> void:
 	gs.victory.connect(_show_victory)
 	_on_log("You awaken in a world of stone. Rebuild civilization with science!")
 	_on_log("WASD move (Shift sprint) | E gather | R think | Esc cancel build")
+	if "--demo" in OS.get_cmdline_user_args():
+		_demo()
+
+
+func _demo() -> void:
+	for id in ["agriculture", "village", "pottery", "writing", "bronze_working"]:
+		gs.techs[id] = true
+	for k in Data.ITEMS:
+		gs.inv[k] = 40.0
+	gs.pop = 4.0
+	var c := Vector2i(World.W / 2, World.H / 2)
+	var ids := ["shelter", "farm", "house", "lumber_camp", "quarry", "kiln", "library", "smelter"]
+	for i in ids.size():
+		world.place(ids[i], c + Vector2i(-3 + (i % 4) * 2, -3 + (i / 4) * 2))
+	world.player_pos = world.tile_center(c + Vector2i(0, 3))
 
 
 func _process(delta: float) -> void:
@@ -109,39 +127,128 @@ func _on_log(msg: String) -> void:
 
 # ---------------- UI ----------------
 
+func _make_theme() -> Theme:
+	var th := Theme.new()
+	th.default_font_size = 15
+	var accent := Color("7bd88f")
+	th.set_stylebox("normal", "Button", _box(Color("2a3140"), 8, Color("3b4558")))
+	th.set_stylebox("hover", "Button", _box(Color("354057"), 8, accent))
+	th.set_stylebox("pressed", "Button", _box(Color("22402c"), 8, accent))
+	th.set_stylebox("disabled", "Button", _box(Color("1c212b"), 8, Color("272e3b")))
+	th.set_stylebox("focus", "Button", StyleBoxEmpty.new())
+	th.set_color("font_color", "Button", Color("e8edf5"))
+	th.set_color("font_hover_color", "Button", Color.WHITE)
+	th.set_color("font_disabled_color", "Button", Color("6f7a8c"))
+	th.set_stylebox("panel", "TabContainer", _box(Color(0, 0, 0, 0), 0, Color(0, 0, 0, 0)))
+	th.set_stylebox("tab_selected", "TabContainer", _box(Color("2f6b45"), 8, accent))
+	th.set_stylebox("tab_unselected", "TabContainer", _box(Color("222937"), 8, Color("2d3647")))
+	th.set_stylebox("tab_hovered", "TabContainer", _box(Color("2c3648"), 8, Color("46526a")))
+	th.set_stylebox("tab_disabled", "TabContainer", _box(Color("181c25"), 8, Color("222937")))
+	th.set_color("font_selected_color", "TabContainer", Color.WHITE)
+	th.set_color("font_unselected_color", "TabContainer", Color("b9c3d4"))
+	th.set_color("font_disabled_color", "TabContainer", Color("566074"))
+	th.set_stylebox("background", "ProgressBar", _box(Color("1c212b"), 6, Color("2d3647")))
+	th.set_stylebox("fill", "ProgressBar", _box(accent, 6, accent))
+	return th
+
+
+func _box(bg: Color, radius: int, border: Color) -> StyleBoxFlat:
+	var sb := StyleBoxFlat.new()
+	sb.bg_color = bg
+	sb.set_corner_radius_all(radius)
+	sb.set_border_width_all(1 if border.a > 0.0 else 0)
+	sb.border_color = border
+	sb.content_margin_left = 10
+	sb.content_margin_right = 10
+	sb.content_margin_top = 6
+	sb.content_margin_bottom = 6
+	return sb
+
+
 func _panel(parent: Node) -> PanelContainer:
 	var p := PanelContainer.new()
-	var sb := StyleBoxFlat.new()
-	sb.bg_color = Color(0.08, 0.09, 0.12, 0.92)
-	sb.set_content_margin_all(8)
+	var sb := _box(Color(0.07, 0.09, 0.13, 0.93), 12, Color(1, 1, 1, 0.12))
+	sb.shadow_color = Color(0, 0, 0, 0.35)
+	sb.shadow_size = 8
+	sb.set_content_margin_all(10)
 	p.add_theme_stylebox_override("panel", sb)
 	parent.add_child(p)
 	return p
 
 
 func _build_ui() -> void:
-	ui = CanvasLayer.new()
-	add_child(ui)
+	var vig_layer := CanvasLayer.new()
+	vig_layer.layer = 1
+	add_child(vig_layer)
+	var vig := ColorRect.new()
+	vig.set_anchors_preset(Control.PRESET_FULL_RECT)
+	vig.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var sh := Shader.new()
+	sh.code = "shader_type canvas_item;\nvoid fragment(){ vec2 uv = UV - 0.5; float v = smoothstep(0.35, 0.85, length(uv * vec2(1.1, 1.3))); COLOR = vec4(0.0, 0.02, 0.05, v * 0.55); }"
+	var mat := ShaderMaterial.new()
+	mat.shader = sh
+	vig.material = mat
+	vig_layer.add_child(vig)
+
+	var layer := CanvasLayer.new()
+	layer.layer = 2
+	add_child(layer)
+	ui = Control.new()
+	ui.set_anchors_preset(Control.PRESET_FULL_RECT)
+	ui.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	ui.theme = _make_theme()
+	layer.add_child(ui)
 
 	var top := _panel(ui)
 	top.set_anchors_and_offsets_preset(Control.PRESET_TOP_WIDE)
+	top.offset_left = 8
+	top.offset_top = 8
+	top.offset_right = -PANEL_W - 16
+	var tv := VBoxContainer.new()
+	top.add_child(tv)
 	top_label = Label.new()
-	top.add_child(top_label)
+	top_label.add_theme_color_override("font_color", Color("e8edf5"))
+	tv.add_child(top_label)
+	chip_row = HFlowContainer.new()
+	chip_row.add_theme_constant_override("h_separation", 12)
+	tv.add_child(chip_row)
+	var chip_colors := {
+		"food": "e53935", "wood": "8d6e63", "stone": "9e9e9e", "fiber": "9ccc65", "clay": "c27a35",
+		"brick": "d35400", "copper": "e8903f", "bronze": "b08d57", "iron_ore": "8d5a4a",
+		"coal": "424242", "iron": "b0bec5", "steel": "78909c", "coin": "ffd54f", "power": "fff176",
+		"circuit": "26c6da", "science": "7bd88f"}
+	for k in Data.ITEMS:
+		var h := HBoxContainer.new()
+		h.add_theme_constant_override("separation", 4)
+		var sw := ColorRect.new()
+		sw.color = Color(chip_colors[k])
+		sw.custom_minimum_size = Vector2(12, 12)
+		sw.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+		h.add_child(sw)
+		var l := Label.new()
+		h.add_child(l)
+		chip_row.add_child(h)
+		chips[k] = {"box": h, "label": l}
 
 	var logp := _panel(ui)
 	logp.set_anchors_and_offsets_preset(Control.PRESET_BOTTOM_LEFT)
+	logp.offset_left = 8
+	logp.offset_bottom = -8
 	logp.offset_right = 640
-	logp.offset_top = -120
+	logp.grow_vertical = Control.GROW_DIRECTION_BEGIN
 	logp.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	log_label = Label.new()
 	log_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	log_label.custom_minimum_size = Vector2(620, 0)
+	log_label.custom_minimum_size = Vector2(610, 0)
+	log_label.add_theme_font_size_override("font_size", 14)
 	logp.add_child(log_label)
 
 	var side := _panel(ui)
 	side.set_anchors_and_offsets_preset(Control.PRESET_RIGHT_WIDE)
-	side.offset_left = -PANEL_W
-	side.offset_top = 64
+	side.offset_left = -PANEL_W - 8
+	side.offset_right = -8
+	side.offset_top = 8
+	side.offset_bottom = -8
 	tabs = TabContainer.new()
 	side.add_child(tabs)
 	build_box = _tab("Build")
@@ -153,6 +260,7 @@ func _build_ui() -> void:
 	dialog = _panel(ui)
 	dialog.visible = false
 	dialog_box = VBoxContainer.new()
+	dialog_box.add_theme_constant_override("separation", 8)
 	dialog_box.custom_minimum_size = Vector2(460, 0)
 	dialog.add_child(dialog_box)
 
@@ -276,13 +384,13 @@ func _refresh_ui() -> void:
 		signature = sig
 		_rebuild_lists()
 		tabs.set_tab_disabled(3, not gs.civics())
-	var items := []
 	for k in Data.ITEMS:
-		if float(gs.inv[k]) >= 0.5 or k == "food":
-			items.append("%s %d" % [Data.ITEMS[k], int(gs.inv[k])])
-	top_label.text = "%s  |  Day %d  |  Pop %d/%d  Jobs %d/%d  |  HP %d  Hunger %d  |  Tools: %s\n%s" % [
+		var amt := int(gs.inv[k])
+		chips[k]["box"].visible = amt >= 1 or k == "food"
+		chips[k]["label"].text = "%s %d" % [Data.ITEMS[k], amt]
+	top_label.text = "%s   Day %d   Pop %d/%d   Jobs %d/%d   HP %d   Hunger %d   Tools: %s" % [
 		Data.ERAS[gs.era()], gs.day, int(gs.pop), gs.capacity(), gs.jobs_filled, gs.jobs_total,
-		int(gs.health), int(gs.hunger), Data.TOOL_NAMES[gs.tool_tier], "   ".join(items)]
+		int(gs.health), int(gs.hunger), Data.TOOL_NAMES[gs.tool_tier]]
 	for id in build_btns:
 		var cost := gs.building_cost(id)
 		var d: Dictionary = Data.BUILDINGS[id]
